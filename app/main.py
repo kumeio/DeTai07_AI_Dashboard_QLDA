@@ -42,7 +42,7 @@ app = FastAPI(
         "Công cụ theo dõi tiến độ dự án xây dựng, động cơ chẩn đoán theo quy tắc xác định "
         "(DQ01–DQ08, R01–R10) và tóm tắt AI nội bộ qua Ollama có đối chiếu dữ liệu nguồn & phê duyệt."
     ),
-    version="0.5.0-phase5",
+    version="1.0.0",
     lifespan=lifespan,
 )
 
