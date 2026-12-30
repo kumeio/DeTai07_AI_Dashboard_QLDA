@@ -399,4 +399,130 @@ class AIReportReviewRequest(BaseModel):
     override_failed_fact_check: bool = False
 
 
+# --- Schemas Giai đoạn 5: Dashboard Quản trị (Portfolio, S-Curve, Gantt, Workload) ---
+
+
+class PortfolioProjectCardOut(BaseModel):
+    id: int
+    code: str
+    name: str
+    location: str
+    client_code: str
+    status: str
+    planned_start: date
+    planned_end: date
+    budget_vnd: float
+    planned_pct: float
+    actual_pct: float
+    schedule_variance_pct: float
+    spi: float
+    health_score: float
+    health_status: str
+    data_quality_score: float
+    critical_count: int
+    high_count: int
+    medium_count: int
+    total_alerts: int
+
+
+class PortfolioOverviewOut(BaseModel):
+    as_of_date: date
+    project_count: int
+    healthy_count: int
+    warning_count: int
+    critical_count: int
+    total_budget_vnd: float
+    total_alerts: int
+    projects: list[PortfolioProjectCardOut] = []
+
+
+class SCurvePointOut(BaseModel):
+    date: date
+    label: str
+    planned_pct: float
+    actual_pct: float | None = None
+
+
+class GanttTaskOut(BaseModel):
+    id: int
+    code: str
+    name: str
+    work_item_code: str
+    assignee_name: str
+    status: str
+    weight_pct: float
+    planned_start: date
+    planned_end: date
+    actual_start: date | None = None
+    actual_end: date | None = None
+    planned_pct: float
+    actual_pct: float
+    sv_pct: float
+    spi: float
+    is_overdue: bool
+    overdue_days: int
+    predecessor_code: str | None = None
+    triggered_rules: list[str] = []
+    issue_note: str | None = None
+
+
+class AssigneeWorkloadOut(BaseModel):
+    assignee_name: str
+    total_tasks: int
+    completed_tasks: int
+    in_progress_tasks: int
+    delayed_or_blocked_tasks: int
+    avg_actual_pct: float
+
+
+class DashboardAlertItemOut(BaseModel):
+    alert_id: int | None = None
+    rule_code: str
+    severity: str
+    entity_type: str
+    entity_id: int
+    entity_code: str
+    metric_name: str
+    threshold_value: str
+    actual_value: str
+    message: str
+    recommendation: str
+    evidence: dict[str, Any] = {}
+    ack_status: str = "OPEN"
+    ack_note: str | None = None
+
+
+class ProjectDashboardOut(BaseModel):
+    project_id: int
+    project_code: str
+    project_name: str
+    location: str
+    client_code: str
+    planned_start: date
+    planned_end: date
+    budget_vnd: float
+    as_of_date: date
+    planned_pct: float
+    actual_pct: float
+    schedule_variance_pct: float
+    spi: float
+    health_score: float
+    health_status: str
+    data_quality_score: float
+    critical_count: int
+    high_count: int
+    medium_count: int
+    info_count: int
+    total_alerts: int
+    rule_counts: dict[str, int] = {}
+    latest_run_id: int | None = None
+    latest_ai_report: AIReportDetailOut | None = None
+    s_curve: list[SCurvePointOut] = []
+    work_items: list[dict[str, Any]] = []
+    gantt_tasks: list[GanttTaskOut] = []
+    assignee_workload: list[AssigneeWorkloadOut] = []
+    alerts: list[DashboardAlertItemOut] = []
+
+
+
 

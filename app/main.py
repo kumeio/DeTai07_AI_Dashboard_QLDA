@@ -6,14 +6,18 @@ from contextlib import asynccontextmanager
 
 import httpx
 from fastapi import Depends, FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.config import settings
+from app.config import BASE_DIR, settings
 from app.database import engine, get_db, init_db
 from app.models import User
-from app.routers import ai_reports, diagnostics, io_reports, projects
+from app.routers import ai_reports, dashboard, diagnostics, io_reports, projects
 from app.schemas import HealthOut, UserOut
+
+STATIC_DIR = BASE_DIR / "app" / "static"
 
 
 def check_ollama_reachable(timeout_seconds: float = 1.5) -> bool:
@@ -38,14 +42,24 @@ app = FastAPI(
         "Công cụ theo dõi tiến độ dự án xây dựng, động cơ chẩn đoán theo quy tắc xác định "
         "(DQ01–DQ08, R01–R10) và tóm tắt AI nội bộ qua Ollama có đối chiếu dữ liệu nguồn & phê duyệt."
     ),
-    version="0.4.0-phase4",
+    version="0.5.0-phase5",
     lifespan=lifespan,
 )
 
 app.include_router(projects.router)
 app.include_router(diagnostics.router)
 app.include_router(ai_reports.router)
+app.include_router(dashboard.router)
 app.include_router(io_reports.router)
+
+if STATIC_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.get("/", include_in_schema=False)
+def serve_dashboard_index() -> FileResponse:
+    """Phục vụ giao diện Web Dashboard Quản trị tại đường dẫn gốc `/`."""
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 @app.get("/api/health", response_model=HealthOut, tags=["Hệ thống"])

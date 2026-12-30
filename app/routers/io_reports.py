@@ -17,10 +17,13 @@ from app.services.excel_service import (
     export_project_excel,
     import_progress_excel,
 )
+from app.services.report_exporter import export_project_docx, export_project_pdf
 
 router = APIRouter(prefix="/api", tags=["Nhập / Xuất Báo cáo"])
 
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+DOCX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+PDF_MEDIA_TYPE = "application/pdf"
 
 
 @router.get(
@@ -131,3 +134,106 @@ def download_project_excel_report(
     fname = f"BaoCao_TienDo_{project.code}_{eff_date.isoformat()}.xlsx"
     headers = {"Content-Disposition": f'attachment; filename="{fname}"'}
     return Response(content=xlsx_bytes, media_type=XLSX_MEDIA_TYPE, headers=headers)
+
+
+@router.get(
+    "/projects/{project_id}/export/docx",
+    summary="Xuất báo cáo tiến độ, chẩn đoán & AI ra tệp Word (.docx)",
+)
+def download_project_docx_report(
+    project_id: int,
+    as_of_date: date | None = Query(default=None),
+    ai_report_id: int | None = Query(default=None),
+    user_id: int | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> Response:
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail=f"Không tìm thấy dự án ID={project_id}")
+
+    eff_date = as_of_date or settings.default_as_of_date
+    try:
+        docx_bytes = export_project_docx(
+            db=db,
+            project_id=project_id,
+            as_of_date=eff_date,
+            ai_report_id=ai_report_id,
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    db.add(
+        AuditLog(
+            user_id=user_id,
+            action="EXPORT_DOCX",
+            target_type="PROJECT",
+            target_id=project.id,
+            detail_json=json.dumps(
+                {
+                    "project_code": project.code,
+                    "as_of_date": eff_date.isoformat(),
+                    "ai_report_id": ai_report_id,
+                },
+                ensure_ascii=False,
+            ),
+        )
+    )
+    db.commit()
+
+    fname = f"BaoCao_TienDo_{project.code}_{eff_date.isoformat()}.docx"
+    headers = {"Content-Disposition": f'attachment; filename="{fname}"'}
+    return Response(content=docx_bytes, media_type=DOCX_MEDIA_TYPE, headers=headers)
+
+
+@router.get(
+    "/projects/{project_id}/export/pdf",
+    summary="Xuất báo cáo tiến độ, chẩn đoán & AI ra tệp PDF (.pdf) chuẩn Unicode tiếng Việt",
+)
+def download_project_pdf_report(
+    project_id: int,
+    as_of_date: date | None = Query(default=None),
+    ai_report_id: int | None = Query(default=None),
+    user_id: int | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> Response:
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail=f"Không tìm thấy dự án ID={project_id}")
+
+    eff_date = as_of_date or settings.default_as_of_date
+    try:
+        pdf_bytes = export_project_pdf(
+            db=db,
+            project_id=project_id,
+            as_of_date=eff_date,
+            ai_report_id=ai_report_id,
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    db.add(
+        AuditLog(
+            user_id=user_id,
+            action="EXPORT_PDF",
+            target_type="PROJECT",
+            target_id=project.id,
+            detail_json=json.dumps(
+                {
+                    "project_code": project.code,
+                    "as_of_date": eff_date.isoformat(),
+                    "ai_report_id": ai_report_id,
+                },
+                ensure_ascii=False,
+            ),
+        )
+    )
+    db.commit()
+
+    fname = f"BaoCao_TienDo_{project.code}_{eff_date.isoformat()}.pdf"
+    headers = {"Content-Disposition": f'attachment; filename="{fname}"'}
+    return Response(content=pdf_bytes, media_type=PDF_MEDIA_TYPE, headers=headers)
+

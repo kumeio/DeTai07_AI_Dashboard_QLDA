@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Quản lý &amp; Chẩn đoán Tiến độ Dự án Xây dựng — Đề tài 07</title>
+  <meta name="description" content="Hệ thống theo dõi tiến độ dự án xây dựng, động cơ chẩn đoán xác định DQ01-DQ08/R01-R10 và tích hợp AI nội bộ Ollama có kiểm chứng nguồn &amp; phê duyệt quản lý." />
+  <link rel="stylesheet" href="/static/css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">MN07</div>
+        <div class="brand-text">
+          <h1>AI &amp; Dashboard Quản Lý Dự Án Xây Dựng</h1>
+          <p class="brand-subtitle">Công ty CP XD-GT-DV-TM Miền Nam · Đề tài 07 · Quy tắc xác định &amp; Ollama nội bộ</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="ctrl-group">
+          <label for="project-select">Dự án theo dõi</label>
+          <select id="project-select"></select>
+        </div>
+        <div class="ctrl-group">
+          <label for="as-of-date-input">Ngày mốc báo cáo</label>
+          <input type="date" id="as-of-date-input" value="2026-04-20" />
+        </div>
+        <div class="ctrl-group">
+          <label for="active-user-select">Phiên vai trò (RBAC)</label>
+          <select id="active-user-select"></select>
+        </div>
+        <div id="ollama-status-badge" class="ollama-pill" title="Trạng thái dịch vụ AI nội bộ Ollama">
+          <span class="ollama-dot"></span>Đang kiểm tra Ollama...
+        </div>
+        <button type="button" id="btn-run-diagnostics" class="btn btn-primary">Chạy Chẩn Đoán</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-container">
+    <section aria-label="Tổng quan danh mục dự án">
+      <div class="section-label">Danh mục dự án xây dựng (chọn dự án để xem chi tiết)</div>
+      <div id="portfolio-grid" class="portfolio-grid"></div>
+    </section>
+
+    <section aria-label="Chỉ số hiệu suất chính EVM" class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Tiến độ Kế hoạch</div>
+        <div id="kpi-planned" class="kpi-value tabular">—</div>
+        <div id="kpi-planned-sub" class="kpi-sub">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Tiến độ Thực tế</div>
+        <div id="kpi-actual" class="kpi-value tabular">—</div>
+        <div id="kpi-actual-sub" class="kpi-sub">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Độ lệch Tiến độ (SV%)</div>
+        <div id="kpi-sv" class="kpi-value tabular">—</div>
+        <div id="kpi-sv-sub" class="kpi-sub">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Chỉ số SPI</div>
+        <div id="kpi-spi" class="kpi-value tabular">—</div>
+        <div id="kpi-spi-sub" class="kpi-sub">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Điểm Sức khỏe Dự án</div>
+        <div id="kpi-health" class="kpi-value tabular">—</div>
+        <div id="kpi-health-sub" class="kpi-sub">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Tổng Cảnh báo Chẩn đoán</div>
+        <div id="kpi-alerts" class="kpi-value tabular">—</div>
+        <div id="kpi-alerts-sub" class="kpi-sub">—</div>
+      </div>
+    </section>
+
+    <nav class="tabs-nav" aria-label="Điều hướng phân hệ">
+      <button type="button" id="tab-btn-overview" class="tab-btn active" data-tab="overview">Tổng quan &amp; S-Curve</button>
+      <button type="button" id="tab-btn-gantt" class="tab-btn" data-tab="gantt">Tiến độ Gantt &amp; Cập nhật CV</button>
+      <button type="button" id="tab-btn-alerts" class="tab-btn" data-tab="alerts">Cảnh báo Chẩn đoán (R01–R10)</button>
+      <button type="button" id="tab-btn-ai" class="tab-btn" data-tab="ai">Tóm tắt AI (Ollama) &amp; Phê duyệt</button>
+      <button type="button" id="tab-btn-io" class="tab-btn" data-tab="io">Nhập / Xuất Báo cáo &amp; Kiểm toán</button>
+    </nav>
+
+    <!-- TAB 1: Tổng quan & S-Curve -->
+    <section id="tab-overview" class="tab-panel active">
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Đường cong S-Curve (Kế hoạch vs Thực tế theo tuần)</h2>
+              <p class="panel-desc">Di chuột lên biểu đồ để xem chính xác % Kế hoạch, % Thực tế và Độ lệch SV từng tuần.</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="scurve-canvas"></canvas>
+            <div id="scurve-tooltip" class="chart-tooltip"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Tiến độ theo Hạng mục (WBS cấp 1)</h2>
+              <p class="panel-desc">So sánh song song Kế hoạch (KH) và Thực tế (TT) có trọng số.</p>
+            </div>
+          </div>
+          <div id="wi-bars-container" class="wi-list"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Phân tải Công việc theo Nhân sự / Đội thi công</h2>
+            <p class="panel-desc">Tự động gắn nhãn cảnh báo quá tải (R08) khi một đầu mối gánh từ 3 công việc chậm/bị chặn đồng thời.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Người phụ trách / Đội thi công</th>
+                <th>Tổng CV</th>
+                <th>Hoàn thành</th>
+                <th>Đang thi công</th>
+                <th>Chậm / Bị chặn</th>
+                <th>TB hoàn thành</th>
+              </tr>
+            </thead>
+            <tbody id="workload-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: Gantt & Cập nhật CV -->
+    <section id="tab-gantt" class="tab-panel">
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Lịch biểu Gantt &amp; Cập nhật Tiến độ Công việc</h2>
+            <p class="panel-desc">Hiển thị tiến độ từng công việc, quan hệ tiền nhiệm, vạch ngày báo cáo và quy tắc cảnh báo đang kích hoạt.</p>
+          </div>
+        </div>
+        <div class="filter-bar">
+          <select id="gantt-wi-filter"><option value="">Tất cả hạng mục</option></select>
+          <select id="gantt-status-filter">
+            <option value="">Tất cả trạng thái</option>
+            <option value="IN_PROGRESS">Đang làm (IN_PROGRESS)</option>
+            <option value="BLOCKED">Bị chặn (BLOCKED)</option>
+            <option value="NOT_STARTED">Chưa bắt đầu (NOT_STARTED)</option>
+            <option value="COMPLETED">Hoàn thành (COMPLETED)</option>
+          </select>
+        </div>
+        <div id="gantt-container"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Cảnh báo Chẩn đoán -->
+    <section id="tab-alerts" class="tab-panel">
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Danh sách Cảnh báo Chẩn đoán Xác định (DQ01–DQ08 &amp; R01–R10)</h2>
+            <p id="alerts-sync-hint" class="panel-desc">100% cảnh báo dựa trên quy tắc toán học, kèm bằng chứng nguồn truy vết.</p>
+          </div>
+        </div>
+        <div class="filter-bar">
+          <select id="alert-sev-filter">
+            <option value="">Tất cả mức độ</option>
+            <option value="CRITICAL">CRITICAL</option>
+            <option value="HIGH">HIGH</option>
+            <option value="MEDIUM">MEDIUM</option>
+            <option value="INFO">INFO</option>
+          </select>
+          <select id="alert-rule-filter"><option value="">Tất cả quy tắc</option></select>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Quy tắc</th>
+                <th>Mức độ</th>
+                <th>Đối tượng</th>
+                <th>Thực tế / Ngưỡng</th>
+                <th>Nội dung, Khuyến nghị &amp; Bằng chứng</th>
+                <th>Trạng thái xử lý</th>
+              </tr>
+            </thead>
+            <tbody id="alerts-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: AI & Phê duyệt -->
+    <section id="tab-ai" class="tab-panel">
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Tóm tắt Điều hành bằng AI Nội bộ (Ollama) &amp; Phê duyệt Quản lý</h2>
+            <p class="panel-desc">Dữ liệu tự động ẩn danh PII trước khi gửi AI, hậu kiểm chống ảo giác và bắt buộc Người quản lý xác nhận trước khi ban hành chính thức.</p>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <select id="ai-mode-select" style="padding:7px 10px;border:1px solid var(--border-strong);border-radius:6px;font-size:13px;">
+              <option value="auto">Chế độ Auto (Ưu tiên Ollama)</option>
+              <option value="ollama">Chỉ Ollama nội bộ (strict)</option>
+              <option value="offline">Chế độ dự phòng Offline</option>
+            </select>
+            <button type="button" id="btn-generate-ai" class="btn btn-primary">Sinh Tóm tắt AI</button>
+          </div>
+        </div>
+        <div id="ai-content-area"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: Nhập / Xuất & Audit -->
+    <section id="tab-io" class="tab-panel">
+      <div class="grid-equal">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Nhập Tiến độ từ Biểu mẫu Excel (.xlsx)</h2>
+              <p class="panel-desc">Tự động chạy cổng kiểm định DQ01–DQ08 trước khi cập nhật CSDL và lưu vết tên tệp + dòng Excel.</p>
+            </div>
+            <a id="btn-download-template" class="btn btn-sm" href="/api/templates/excel">Tải biểu mẫu chuẩn</a>
+          </div>
+          <form id="excel-import-form" style="display:flex;flex-direction:column;gap:10px;">
+            <input type="file" id="excel-file-input" accept=".xlsx" />
+            <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-secondary);">
+              <input type="checkbox" id="excel-dry-run" checked />
+              Chỉ kiểm định chất lượng dữ liệu thử (Dry-run, chưa ghi CSDL)
+            </label>
+            <div>
+              <button type="submit" id="btn-upload-excel" class="btn btn-primary">Kiểm định &amp; Tải lên Excel</button>
+            </div>
+          </form>
+          <div id="excel-import-result"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Xuất Báo cáo Quản trị Dự án</h2>
+              <p class="panel-desc">Tệp Word/PDF tự động gắn dấu "ĐÃ PHÊ DUYỆT CHÍNH THỨC" hoặc watermark "BẢN NHÁP AI – CHƯA PHÊ DUYỆT".</p>
+            </div>
+          </div>
+          <div class="export-cards">
+            <div class="export-card">
+              <div>
+                <h4>Excel (.xlsx)</h4>
+                <p>3 sheet: Tiến độ, Tổng quan KPI và Danh sách cảnh báo (tương thích re-import).</p>
+              </div>
+              <a id="btn-export-excel" class="btn btn-sm btn-primary" href="#" target="_blank" rel="noopener">Tải Excel</a>
+            </div>
+            <div class="export-card">
+              <div>
+                <h4>Word (.docx)</h4>
+                <p>Báo cáo quản trị kèm dấu phê duyệt AI, bảng trích dẫn và khung chữ ký 2 bên.</p>
+              </div>
+              <a id="btn-export-docx" class="btn btn-sm btn-primary" href="#" target="_blank" rel="noopener">Tải Word</a>
+            </div>
+            <div class="export-card">
+              <div>
+                <h4>PDF (.pdf)</h4>
+                <p>Định dạng A4 Unicode tiếng Việt, tự động đóng watermark nháp nếu AI chưa duyệt.</p>
+              </div>
+              <a id="btn-export-pdf" class="btn btn-sm btn-primary" href="#" target="_blank" rel="noopener">Tải PDF</a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Nhật ký Kiểm toán &amp; Truy vết Nguồn Dữ liệu (Audit Logs)</h2>
+            <p class="panel-desc">Ghi nhận mọi thao tác cập nhật tiến độ, import/export, chạy chẩn đoán và phê duyệt AI.</p>
+          </div>
+          <button type="button" id="btn-refresh-audit" class="btn btn-sm">Làm mới</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Thời điểm (UTC)</th>
+                <th>Hành động</th>
+                <th>Đối tượng</th>
+                <th>Chi tiết nguồn / thay đổi</th>
+              </tr>
+            </thead>
+            <tbody id="audit-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal cập nhật tiến độ công việc -->
+  <div id="progress-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-task-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="modal-task-title">Cập nhật tiến độ công việc</h3>
+        <button type="button" id="btn-close-modal" class="btn btn-sm" aria-label="Đóng">Đóng</button>
+      </div>
+      <form id="progress-form">
+        <div class="modal-body">
+          <div class="form-row">
+            <div class="form-field">
+              <label for="prog-date">Ngày báo cáo</label>
+              <input type="date" id="prog-date" required />
+            </div>
+            <div class="form-field">
+              <label for="prog-pct">Tiến độ thực tế (%)</label>
+              <input type="number" id="prog-pct" min="0" max="100" step="0.5" required />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-field">
+              <label for="prog-status">Trạng thái</label>
+              <select id="prog-status">
+                <option value="IN_PROGRESS">Đang thi công (IN_PROGRESS)</option>
+                <option value="COMPLETED">Hoàn thành (COMPLETED)</option>
+                <option value="BLOCKED">Bị chặn (BLOCKED)</option>
+                <option value="NOT_STARTED">Chưa bắt đầu (NOT_STARTED)</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="prog-weather">Thời tiết</label>
+              <input type="text" id="prog-weather" placeholder="VD: Nắng ráo / Mưa rào" />
+            </div>
+          </div>
+          <div class="form-field">
+            <label for="prog-note">Ghi chú hiện trường / Vướng mắc</label>
+            <textarea id="prog-note" rows="3" placeholder="Không ghi SĐT/CCCD/số hợp đồng mật..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" id="btn-cancel-modal" class="btn">Hủy</button>
+          <button type="submit" id="btn-save-progress" class="btn btn-primary">Lưu tiến độ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/charts.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
