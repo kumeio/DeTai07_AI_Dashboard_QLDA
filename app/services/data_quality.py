@@ -222,11 +222,19 @@ def detect_dependency_cycles(edges: dict[str, str | list[str] | None]) -> list[l
     return cycles
 
 
-def validate_import_rows(rows: list[dict[str, Any]], project_code: str = "IMPORT") -> DataQualityReport:
+def validate_import_rows(
+    rows: list[dict[str, Any]],
+    project_code: str = "IMPORT",
+    existing_project_edges: dict[str, str | None] | None = None,
+    existing_wi_tasks: dict[str, dict[str, float]] | None = None,
+    existing_wi_weights: dict[str, float] | None = None,
+    foreign_task_codes: set[str] | None = None,
+) -> DataQualityReport:
     """Kiểm định danh sách dòng công việc (từ Excel hoặc API batch) theo 8 quy tắc DQ01–DQ08."""
     issues: list[DQIssue] = []
     seen_task_codes: dict[str, int] = {}
     wi_task_weights: dict[str, float] = defaultdict(float)
+    imported_wi_task_map: dict[str, dict[str, float]] = defaultdict(dict)
     wi_declared_weights: dict[str, float] = {}
     dep_edges: dict[str, list[str]] = {}
     row_by_code: dict[str, int] = {}
@@ -262,8 +270,26 @@ def validate_import_rows(rows: list[dict[str, Any]], project_code: str = "IMPORT
                 )
             )
 
-        # DQ04: Trùng mã công việc
+        # DQ04: Trùng mã công việc trong file hoặc xung đột mã với dự án khác
         if raw_code:
+            if foreign_task_codes and raw_code in foreign_task_codes:
+                issues.append(
+                    DQIssue(
+                        rule_code="DQ04",
+                        severity="CRITICAL",
+                        blocking=True,
+                        entity_type="TASK",
+                        entity_id=0,
+                        entity_code=raw_code,
+                        metric_name="unique_task_code_global",
+                        threshold_value="Chưa thuộc dự án khác",
+                        actual_value=f"Mã '{raw_code}' đã thuộc dự án khác",
+                        message=f"Dòng {row_no}: Mã công việc '{raw_code}' đã tồn tại ở một dự án khác trong hệ thống.",
+                        recommendation="Đặt tiền tố dự án riêng cho mã công việc để tránh ghi đè chéo.",
+                        row_number=row_no,
+                        evidence={"code": raw_code, "row_number": row_no, "conflict": "OTHER_PROJECT"},
+                    )
+                )
             if raw_code in seen_task_codes:
                 first_row = seen_task_codes[raw_code]
                 issues.append(
@@ -426,6 +452,8 @@ def validate_import_rows(rows: list[dict[str, Any]], project_code: str = "IMPORT
                 )
             elif wi_code:
                 wi_task_weights[wi_code] += weight
+                if raw_code:
+                    imported_wi_task_map[wi_code][raw_code] = weight
         except (TypeError, ValueError):
             issues.append(
                 DQIssue(
@@ -445,7 +473,7 @@ def validate_import_rows(rows: list[dict[str, Any]], project_code: str = "IMPORT
                 )
             )
 
-        if wi_code and row.get("work_item_weight_pct") is not None:
+        if wi_code and row.get("work_item_weight_pct") is not None and str(row.get("work_item_weight_pct")).strip() != "":
             try:
                 wi_declared_weights[wi_code] = float(row["work_item_weight_pct"])
             except (TypeError, ValueError):
@@ -565,8 +593,17 @@ def validate_import_rows(rows: list[dict[str, Any]], project_code: str = "IMPORT
             if pred_code and pred_code not in preds_list:
                 preds_list.append(pred_code)
 
-    # DQ05: Kiểm tra tổng trọng số theo hạng mục & dự án
-    for wi_code, total_w in sorted(wi_task_weights.items()):
+    # DQ05: Kiểm tra tổng trọng số theo hạng mục & dự án (kết hợp CSDL hiện hữu nếu cập nhật từng phần)
+    if existing_wi_tasks is not None:
+        merged_wi_totals: dict[str, float] = {}
+        for wi_code in sorted(set(wi_task_weights.keys())):
+            base_map = dict(existing_wi_tasks.get(wi_code, {}))
+            base_map.update(imported_wi_task_map.get(wi_code, {}))
+            merged_wi_totals[wi_code] = sum(base_map.values())
+    else:
+        merged_wi_totals = dict(wi_task_weights)
+
+    for wi_code, total_w in sorted(merged_wi_totals.items()):
         if abs(total_w - 100.0) > 0.1:
             issues.append(
                 DQIssue(
@@ -586,7 +623,9 @@ def validate_import_rows(rows: list[dict[str, Any]], project_code: str = "IMPORT
             )
 
     if wi_declared_weights:
-        proj_w_sum = sum(wi_declared_weights.values())
+        merged_proj_wi = dict(existing_wi_weights or {})
+        merged_proj_wi.update(wi_declared_weights)
+        proj_w_sum = sum(merged_proj_wi.values())
         if abs(proj_w_sum - 100.0) > 0.1:
             issues.append(
                 DQIssue(
@@ -605,10 +644,16 @@ def validate_import_rows(rows: list[dict[str, Any]], project_code: str = "IMPORT
                 )
             )
 
-    # DQ06: Kiểm tra mã tiền nhiệm không tồn tại hoặc tạo chu trình (vòng lặp)
+    # DQ06: Kiểm tra mã tiền nhiệm không tồn tại hoặc tạo chu trình (gộp đồ thị hiện có nếu cập nhật dự án)
+    merged_edges: dict[str, list[str]] = {}
+    if existing_project_edges:
+        for k, v in existing_project_edges.items():
+            merged_edges[k] = [v] if v else []
+    merged_edges.update(dep_edges)
+
     for code, preds in sorted(dep_edges.items()):
         for pred in preds:
-            if pred not in dep_edges:
+            if pred not in merged_edges:
                 r_no = row_by_code.get(code)
                 issues.append(
                     DQIssue(
@@ -628,7 +673,7 @@ def validate_import_rows(rows: list[dict[str, Any]], project_code: str = "IMPORT
                     )
                 )
 
-    cycles = detect_dependency_cycles(dep_edges)
+    cycles = detect_dependency_cycles(merged_edges)
     for cyc in cycles:
         cyc_str = " -> ".join(cyc)
         lead_code = cyc[0]

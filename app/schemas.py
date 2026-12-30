@@ -203,3 +203,130 @@ class ImportValidationOut(BaseModel):
     warning_count: int
     issues: list[dict[str, Any]]
 
+
+# --- Schemas Giai đoạn 3: CRUD Nghiệp vụ, Nhật ký Tiến độ, Kiểm toán & Excel ---
+
+ProjectStatusLiteral = Literal["PLANNING", "ACTIVE", "DELAYED", "COMPLETED"]
+TaskStatusLiteral = Literal["NOT_STARTED", "IN_PROGRESS", "COMPLETED", "BLOCKED"]
+
+
+class ProjectCreate(BaseModel):
+    code: str = Field(..., min_length=2, max_length=32)
+    name: str = Field(..., min_length=2, max_length=255)
+    location: str = Field(..., min_length=2, max_length=255)
+    client_code: str = Field(..., min_length=2, max_length=64)
+    planned_start: date
+    planned_end: date
+    budget_vnd: float = Field(default=0.0, ge=0.0)
+    status: ProjectStatusLiteral = "ACTIVE"
+    description: str | None = None
+    user_id: int | None = None
+
+
+class ProjectUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=255)
+    location: str | None = Field(default=None, min_length=2, max_length=255)
+    client_code: str | None = Field(default=None, min_length=2, max_length=64)
+    planned_start: date | None = None
+    planned_end: date | None = None
+    budget_vnd: float | None = Field(default=None, ge=0.0)
+    status: ProjectStatusLiteral | None = None
+    description: str | None = None
+    user_id: int | None = None
+
+
+class WorkItemCreate(BaseModel):
+    code: str = Field(..., min_length=2, max_length=32)
+    name: str = Field(..., min_length=2, max_length=255)
+    weight_pct: float = Field(..., gt=0.0, le=100.0)
+    sort_order: int = 1
+    user_id: int | None = None
+
+
+class WorkItemUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=255)
+    weight_pct: float | None = Field(default=None, gt=0.0, le=100.0)
+    sort_order: int | None = None
+    user_id: int | None = None
+
+
+class TaskCreate(BaseModel):
+    code: str = Field(..., min_length=2, max_length=32)
+    name: str = Field(..., min_length=2, max_length=255)
+    assignee_name: str = Field(..., min_length=2, max_length=128)
+    planned_start: date
+    planned_end: date
+    actual_start: date | None = None
+    actual_end: date | None = None
+    weight_pct: float = Field(default=10.0, gt=0.0, le=100.0)
+    actual_progress_pct: float = Field(default=0.0, ge=0.0, le=100.0)
+    planned_qty: float = 0.0
+    actual_qty: float = 0.0
+    unit: str = "%"
+    planned_cost_vnd: float = 0.0
+    actual_cost_vnd: float = 0.0
+    predecessor_task_id: int | None = None
+    status: TaskStatusLiteral = "NOT_STARTED"
+    blocked_since: date | None = None
+    issue_note: str | None = None
+    user_id: int | None = None
+
+
+class TaskUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=255)
+    assignee_name: str | None = Field(default=None, min_length=2, max_length=128)
+    planned_start: date | None = None
+    planned_end: date | None = None
+    actual_start: date | None = None
+    actual_end: date | None = None
+    weight_pct: float | None = Field(default=None, gt=0.0, le=100.0)
+    actual_progress_pct: float | None = Field(default=None, ge=0.0, le=100.0)
+    planned_qty: float | None = None
+    actual_qty: float | None = None
+    unit: str | None = None
+    planned_cost_vnd: float | None = None
+    actual_cost_vnd: float | None = None
+    predecessor_task_id: int | None = None
+    clear_predecessor: bool = False
+    status: TaskStatusLiteral | None = None
+    blocked_since: date | None = None
+    issue_note: str | None = None
+    user_id: int | None = None
+
+
+class ProgressUpdateCreate(BaseModel):
+    report_date: date
+    reported_pct: float = Field(..., ge=0.0, le=100.0)
+    reported_qty: float | None = None
+    weather_note: str | None = None
+    issue_note: str | None = None
+    status: TaskStatusLiteral | None = None
+    source_ref: str | None = None
+    user_id: int | None = None
+
+
+class AuditLogOut(BaseModel):
+    id: int
+    user_id: int | None = None
+    action: str
+    target_type: str
+    target_id: int | None = None
+    detail: dict[str, Any] = {}
+    created_at: datetime
+
+
+class ExcelImportResultOut(BaseModel):
+    imported: bool
+    dry_run: bool
+    project_id: int
+    project_code: str
+    filename: str
+    report_date: date
+    total_rows: int
+    created_work_items: int
+    created_tasks: int
+    updated_tasks: int
+    logs_created: int
+    dq_report: ImportValidationOut
+
+

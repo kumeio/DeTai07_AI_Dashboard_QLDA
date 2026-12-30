@@ -5,15 +5,15 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI
 from sqlalchemy import text
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import engine, get_db, init_db
-from app.models import Project, User, WorkItem
-from app.routers import diagnostics
-from app.schemas import HealthOut, ProjectDetailOut, ProjectSummaryOut, UserOut
+from app.models import User
+from app.routers import diagnostics, io_reports, projects
+from app.schemas import HealthOut, UserOut
 
 
 def check_ollama_reachable(timeout_seconds: float = 1.5) -> bool:
@@ -38,11 +38,13 @@ app = FastAPI(
         "Công cụ theo dõi tiến độ dự án xây dựng, động cơ chẩn đoán theo quy tắc xác định "
         "(DQ01–DQ08, R01–R10) và tóm tắt AI nội bộ qua Ollama có đối chiếu dữ liệu nguồn & phê duyệt."
     ),
-    version="0.2.0-phase2",
+    version="0.3.0-phase3",
     lifespan=lifespan,
 )
 
+app.include_router(projects.router)
 app.include_router(diagnostics.router)
+app.include_router(io_reports.router)
 
 
 @app.get("/api/health", response_model=HealthOut, tags=["Hệ thống"])
@@ -72,47 +74,3 @@ def health_check(db: Session = Depends(get_db)) -> HealthOut:
 def list_users(db: Session = Depends(get_db)) -> list[User]:
     """Liệt kê danh sách người dùng và vai trò trong hệ thống."""
     return db.query(User).order_by(User.id).all()
-
-
-@app.get("/api/projects", response_model=list[ProjectSummaryOut], tags=["Dự án"])
-def list_projects(db: Session = Depends(get_db)) -> list[ProjectSummaryOut]:
-    """Liệt kê danh sách dự án kèm số lượng hạng mục và công việc."""
-    projects = (
-        db.query(Project)
-        .options(selectinload(Project.work_items).selectinload(WorkItem.tasks))
-        .order_by(Project.id)
-        .all()
-    )
-    results: list[ProjectSummaryOut] = []
-    for p in projects:
-        task_total = sum(len(wi.tasks) for wi in p.work_items)
-        results.append(
-            ProjectSummaryOut(
-                id=p.id,
-                code=p.code,
-                name=p.name,
-                location=p.location,
-                client_code=p.client_code,
-                planned_start=p.planned_start,
-                planned_end=p.planned_end,
-                budget_vnd=p.budget_vnd,
-                status=p.status,
-                work_item_count=len(p.work_items),
-                task_count=task_total,
-            )
-        )
-    return results
-
-
-@app.get("/api/projects/{project_id}", response_model=ProjectDetailOut, tags=["Dự án"])
-def get_project_detail(project_id: int, db: Session = Depends(get_db)) -> Project:
-    """Xem chi tiết dự án kèm toàn bộ Hạng mục (WBS cấp 1) và Công việc (WBS cấp 2)."""
-    project = (
-        db.query(Project)
-        .options(selectinload(Project.work_items).selectinload(WorkItem.tasks))
-        .filter(Project.id == project_id)
-        .first()
-    )
-    if not project:
-        raise HTTPException(status_code=404, detail=f"Không tìm thấy dự án ID={project_id}")
-    return project
