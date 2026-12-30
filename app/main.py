@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.config import settings
 from app.database import engine, get_db, init_db
 from app.models import Project, User, WorkItem
+from app.routers import diagnostics
 from app.schemas import HealthOut, ProjectDetailOut, ProjectSummaryOut, UserOut
 
 
@@ -37,9 +38,11 @@ app = FastAPI(
         "Công cụ theo dõi tiến độ dự án xây dựng, động cơ chẩn đoán theo quy tắc xác định "
         "(DQ01–DQ08, R01–R10) và tóm tắt AI nội bộ qua Ollama có đối chiếu dữ liệu nguồn & phê duyệt."
     ),
-    version="0.1.0-phase1",
+    version="0.2.0-phase2",
     lifespan=lifespan,
 )
+
+app.include_router(diagnostics.router)
 
 
 @app.get("/api/health", response_model=HealthOut, tags=["Hệ thống"])
