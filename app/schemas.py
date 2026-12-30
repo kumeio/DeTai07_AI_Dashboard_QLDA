@@ -330,3 +330,73 @@ class ExcelImportResultOut(BaseModel):
     dq_report: ImportValidationOut
 
 
+# --- Schemas Giai đoạn 4: Tích hợp Ollama, Hậu kiểm Chống Ảo giác & Phê duyệt AI ---
+
+
+class AIStatusOut(BaseModel):
+    provider: str
+    ollama_base_url: str
+    configured_model: str
+    service_online: bool
+    available_models: list[str] = []
+    offline_fallback_enabled: bool
+    prompt_version: str
+
+
+class AIReportGenerateRequest(BaseModel):
+    mode: Literal["auto", "ollama", "offline"] = "auto"
+    model_name: str | None = None
+    as_of_date: date | None = None
+    user_id: int | None = None
+
+
+class AIAttentionPointOut(BaseModel):
+    priority: str
+    title: str
+    detail: str
+    action: str
+    entity_code: str | None = None
+    rule_code: str | None = None
+
+
+class AICitationOut(BaseModel):
+    entity_type: str
+    entity_code: str
+    rule_code: str
+    metric_evidence: str
+
+
+class AIReportSummaryOut(BaseModel):
+    id: int
+    run_id: int
+    project_id: int
+    as_of_date: date
+    provider: str
+    model_name: str
+    prompt_version: str
+    redaction_count: int
+    fact_check_status: str
+    approval_status: str
+    approved_by: int | None = None
+    approved_by_name: str | None = None
+    approved_at: datetime | None = None
+    manager_comment: str | None = None
+    created_at: datetime
+
+
+class AIReportDetailOut(AIReportSummaryOut):
+    summary_md: str
+    attention_points: list[AIAttentionPointOut] = []
+    citations: list[AICitationOut] = []
+    fact_check_details: dict[str, Any] = {}
+    input_snapshot: dict[str, Any] = {}
+
+
+class AIReportReviewRequest(BaseModel):
+    approval_status: Literal["APPROVED", "REJECTED"]
+    reviewer_user_id: int
+    manager_comment: str | None = None
+    override_failed_fact_check: bool = False
+
+
+
