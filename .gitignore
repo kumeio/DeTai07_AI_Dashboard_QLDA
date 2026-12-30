@@ -1,0 +1,27 @@
+# Python & môi trường ảo
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Bí mật & cấu hình cục bộ
+.env
+.env.local
+
+# Cơ sở dữ liệu & tệp xuất sinh tự động
+data/*.db
+data/*.sqlite3
+exports/*.pdf
+exports/*.docx
+exports/*.xlsx
+exports/*.json
+!exports/.gitkeep
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
