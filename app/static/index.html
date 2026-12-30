@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Dashboard Quản lý &amp; Chẩn đoán Tiến độ Dự án Xây dựng — Đề tài 07</title>
-  <meta name="description" content="Hệ thống theo dõi tiến độ dự án xây dựng, động cơ chẩn đoán xác định DQ01-DQ08/R01-R10 và tích hợp AI nội bộ Ollama có kiểm chứng nguồn &amp; phê duyệt quản lý." />
+  <meta name="description" content="Hệ thống theo dõi tiến độ dự án xây dựng, động cơ chẩn đoán xác định DQ01-DQ08/R01-R10 và tích hợp Google Gemini AI (kèm tùy chọn Ollama / Offline) có ẩn danh PII, kiểm chứng nguồn &amp; phê duyệt quản lý." />
   <link rel="stylesheet" href="/static/css/styles.css" />
 </head>
 <body>
@@ -14,7 +14,7 @@
         <div class="brand-mark" aria-hidden="true">MN07</div>
         <div class="brand-text">
           <h1>AI &amp; Dashboard Quản Lý Dự Án Xây Dựng</h1>
-          <p class="brand-subtitle">Công ty CP XD-GT-DV-TM Miền Nam · Đề tài 07 · Quy tắc xác định &amp; Ollama nội bộ</p>
+          <p class="brand-subtitle">Công ty CP XD-GT-DV-TM Miền Nam · Đề tài 07 · Quy tắc xác định &amp; Google Gemini AI</p>
         </div>
       </div>
 
@@ -31,8 +31,8 @@
           <label for="active-user-select">Phiên vai trò (RBAC)</label>
           <select id="active-user-select"></select>
         </div>
-        <div id="ollama-status-badge" class="ollama-pill" title="Trạng thái dịch vụ AI nội bộ Ollama">
-          <span class="ollama-dot"></span>Đang kiểm tra Ollama...
+        <div id="ollama-status-badge" class="ollama-pill" title="Trạng thái nền tảng AI đang cấu hình">
+          <span class="ollama-dot"></span>Đang kiểm tra AI...
         </div>
         <button type="button" id="btn-run-diagnostics" class="btn btn-primary">Chạy Chẩn Đoán</button>
       </div>
@@ -82,7 +82,7 @@
       <button type="button" id="tab-btn-overview" class="tab-btn active" data-tab="overview">Tổng quan &amp; S-Curve</button>
       <button type="button" id="tab-btn-gantt" class="tab-btn" data-tab="gantt">Tiến độ Gantt &amp; Cập nhật CV</button>
       <button type="button" id="tab-btn-alerts" class="tab-btn" data-tab="alerts">Cảnh báo Chẩn đoán (R01–R10)</button>
-      <button type="button" id="tab-btn-ai" class="tab-btn" data-tab="ai">Tóm tắt AI (Ollama) &amp; Phê duyệt</button>
+      <button type="button" id="tab-btn-ai" class="tab-btn" data-tab="ai">Tóm tắt AI (Gemini) &amp; Phê duyệt</button>
       <button type="button" id="tab-btn-io" class="tab-btn" data-tab="io">Nhập / Xuất Báo cáo &amp; Kiểm toán</button>
     </nav>
 
@@ -203,14 +203,15 @@
       <div class="panel">
         <div class="panel-header">
           <div>
-            <h2 class="panel-title">Tóm tắt Điều hành bằng AI Nội bộ (Ollama) &amp; Phê duyệt Quản lý</h2>
+            <h2 class="panel-title">Tóm tắt Điều hành bằng Google Gemini AI &amp; Phê duyệt Quản lý</h2>
             <p class="panel-desc">Dữ liệu tự động ẩn danh PII trước khi gửi AI, hậu kiểm chống ảo giác và bắt buộc Người quản lý xác nhận trước khi ban hành chính thức.</p>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <select id="ai-mode-select" style="padding:7px 10px;border:1px solid var(--border-strong);border-radius:6px;font-size:13px;">
-              <option value="auto">Chế độ Auto (Ưu tiên Ollama)</option>
-              <option value="ollama">Chỉ Ollama nội bộ (strict)</option>
+              <option value="auto">Chế độ Auto (Ưu tiên Google Gemini)</option>
+              <option value="gemini">Chỉ Google Gemini API (strict)</option>
               <option value="offline">Chế độ dự phòng Offline</option>
+              <option value="ollama">Ollama nội bộ (tùy chọn)</option>
             </select>
             <button type="button" id="btn-generate-ai" class="btn btn-primary">Sinh Tóm tắt AI</button>
           </div>

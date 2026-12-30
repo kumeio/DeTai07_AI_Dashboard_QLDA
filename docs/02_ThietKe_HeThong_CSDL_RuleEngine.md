@@ -13,7 +13,7 @@ flowchart TD
     API["Tầng API Nghiệp vụ (FastAPI REST + Pydantic v2)"]
     SVC["Tầng Dịch vụ & Chẩn đoán 3 Lớp"]
     DB[("Tầng Lưu trữ (SQLAlchemy 2.x: SQLite / MySQL)")]
-    AI["Tầng AI Nội bộ (Ollama localhost:11434 + Offline Fallback)"]
+    AI["Tầng AI (Google Gemini API mặc định / Ollama nội bộ / Offline Fallback)"]
 
     UI <--> API
     API --> SVC
@@ -22,13 +22,13 @@ flowchart TD
 ```
 
 ### Tách biệt trách nhiệm các mô-đun trong `app/`
-- `app/config.py`: Nạp `.env`, đường dẫn chuẩn hóa, cấu hình **Ollama** và 13 tham số ngưỡng quy tắc `R01–R10`.
+- `app/config.py`: Nạp `.env`, đường dẫn chuẩn hóa, cấu hình **Google Gemini** / **Ollama** và 13 tham số ngưỡng quy tắc `R01–R10`.
 - `app/database.py`: Kết nối SQLAlchemy 2.x, bật `PRAGMA foreign_keys=ON` cho SQLite và `pool_pre_ping=True` cho MySQL.
 - `app/models.py`: 9 bảng ORM chuẩn hóa kèm `CheckConstraint`, `UniqueConstraint`, `Index`.
 - `app/services/data_quality.py` *(Giai đoạn 2)*: Kiểm định `DQ01–DQ08` & bộ lọc ẩn danh PII.
 - `app/services/rule_engine.py` *(Giai đoạn 2)*: Tính toán EVM/SPI, `Health Score` và 10 quy tắc `R01–R10`.
 - `app/services/excel_service.py` *(Giai đoạn 3)*: Đọc/ghi biểu mẫu Excel `.xlsx` bằng `openpyxl`.
-- `app/services/ai_service.py` *(Giai đoạn 4)*: Gọi API `/api/chat` của **Ollama**, tự động fallback khi offline, chạy `Fact-Check Verifier` đối chiếu mã công việc và con số.
+- `app/services/ai_service.py` *(Giai đoạn 4)*: Gọi **Google Gemini API** (`gemini-3.5-flash` + tự động failover `gemini-3.5-flash-lite`) hoặc **Ollama** (`/api/chat`), ẩn danh PII trước khi gửi, tự động fallback `OFFLINE_RULE`, chạy `Fact-Check Verifier` đối chiếu mã công việc và con số.
 - `app/services/dashboard_service.py` & `report_exporter.py` *(Giai đoạn 5)*: Tổng hợp dữ liệu S-Curve/Gantt và xuất báo cáo Word (`.docx`) / PDF (`.pdf`).
 
 ---
@@ -44,7 +44,7 @@ flowchart TD
 | 5 | `progress_logs` | Nhật ký cập nhật tiến độ theo ngày/tuần | PK `id`, FK `task_id → tasks.id`, FK `created_by → users.id`, lưu `source_type` (`WEB`/`EXCEL_IMPORT`/`SEED`) và `source_ref`. |
 | 6 | `diagnostic_runs` | Phiên chạy chẩn đoán tiến độ | PK `id`, FK `project_id → projects.id`, lưu `as_of_date`, `planned_pct`, `actual_pct`, `schedule_variance_pct`, `spi`, `health_score`, `data_quality_score`, `snapshot_hash`. |
 | 7 | `diagnostic_alerts` | Cảnh báo chi tiết xác định (`DQ/R`) | PK `id`, FK `run_id → diagnostic_runs.id`, lưu `rule_code`, `severity`, `entity_code`, `threshold_value`, `actual_value`, `evidence_json`, `ack_status`. |
-| 8 | `ai_reports` | Báo cáo tóm tắt AI & phê duyệt | PK `id`, FK `run_id → diagnostic_runs.id`, FK `approved_by → users.id`, lưu `provider` (`OLLAMA`/`OFFLINE_RULE`), `model_name`, `prompt_version`, `fact_check_status`, `approval_status`, `manager_comment`. |
+| 8 | `ai_reports` | Báo cáo tóm tắt AI & phê duyệt | PK `id`, FK `run_id → diagnostic_runs.id`, FK `approved_by → users.id`, lưu `provider` (`GEMINI`/`OLLAMA`/`OFFLINE_RULE`), `model_name`, `prompt_version`, `fact_check_status`, `approval_status`, `manager_comment`. |
 | 9 | `audit_logs` | Nhật ký kiểm toán hệ thống | PK `id`, FK `user_id → users.id`, lưu `action`, `target_type`, `target_id`, `detail_json`, `created_at`. |
 
 ---
@@ -67,8 +67,8 @@ flowchart TD
 
 ---
 
-## 4. Kiến trúc tích hợp AI nội bộ (Ollama) & Chống ảo giác
-1. **Cô lập tuyệt đối:** Ollama chạy trên hạ tầng cục bộ (`http://localhost:11434`, mặc định `qwen2.5:7b`). Payload gửi sang Ollama **chỉ chứa JSON snapshot đã ẩn danh PII** và danh sách cảnh báo đã tính sẵn bởi Rule Engine.
-2. **Ràng buộc trích dẫn:** Prompt hệ thống yêu cầu mọi nhận định phải trích dẫn rõ `[Mã công việc | Mã quy tắc]` (ví dụ `[T-06 | R01]`), không suy đoán ngoài dữ liệu đầu vào.
-3. **Hậu kiểm tự động (`Fact-Check Verifier`):** Đối chiếu tất cả mã công việc và các chỉ số `%`/`SPI` xuất hiện trong câu trả lời AI với `input_snapshot_json`. Nếu phát hiện mã không tồn tại hoặc số liệu sai lệch $> 0.5\%$ → tự động gắn nhãn `NEEDS_REVIEW` kèm danh sách sai lệch chi tiết.
-4. **Cơ chế dự phòng Offline:** Nếu máy chạy demo chưa khởi động Ollama, hệ thống tự động sinh bản tóm tắt có cấu trúc bằng bộ tạo văn bản xác định (`OFFLINE_RULE`), vẫn đi qua đủ quy trình hậu kiểm & phê duyệt của Quản lý.
+## 4. Kiến trúc tích hợp AI (Google Gemini / Ollama) & Chống ảo giác
+1. **Bảo vệ PII trước khi gửi:** Payload gửi sang **Google Gemini API** (`gemini-3.5-flash`, dự phòng tự động `gemini-3.5-flash-lite` khi lỗi `404/429/503`) hoặc **Ollama nội bộ** (`http://localhost:11434`, `qwen2.5:7b`) **chỉ chứa JSON snapshot đã ẩn danh PII (`DQ08`)** và danh sách cảnh báo đã tính sẵn bởi Rule Engine. Khóa `GEMINI_API_KEY` được truyền qua header `x-goog-api-key` và tự động che trong thông báo lỗi.
+2. **Ràng buộc trích dẫn & JSON:** Prompt hệ thống yêu cầu đầu ra JSON chuẩn và mọi nhận định phải trích dẫn rõ `[Mã công việc | Mã quy tắc]` (ví dụ `[T-06 | R01]`), không suy đoán ngoài dữ liệu đầu vào.
+3. **Hậu kiểm tự động (`Fact-Check Verifier`):** Đối chiếu tất cả mã công việc và các chỉ số `%`/`SPI` xuất hiện trong câu trả lời AI với `input_snapshot_json`. Nếu phát hiện mã không tồn tại hoặc số liệu sai lệch $> 0.5\%$ → tự động gắn nhãn `NEEDS_REVIEW` hoặc `FAILED` kèm danh sách sai lệch chi tiết.
+4. **Cơ chế dự phòng Offline:** Nếu máy chạy demo không kết nối Internet / chưa có key Gemini hoặc chưa bật Ollama, hệ thống tự động sinh bản tóm tắt có cấu trúc bằng bộ tạo văn bản xác định (`OFFLINE_RULE`), vẫn đi qua đủ quy trình hậu kiểm & phê duyệt của Quản lý.

@@ -371,9 +371,9 @@
       .map(
         (c) => `
         <tr>
-          <td>${esc(c.entity_type)}</td>
-          <td><strong>${esc(c.entity_code)}</strong></td>
-          <td><span class="badge badge-neutral">${esc(c.rule_code)}</span></td>
+          <td style="white-space:nowrap;">${esc(c.entity_type)}</td>
+          <td style="white-space:nowrap;"><strong>${esc(c.entity_code)}</strong></td>
+          <td style="white-space:nowrap;"><span class="badge badge-neutral">${esc(c.rule_code)}</span></td>
           <td style="font-size:12px;">${esc(c.metric_evidence)}</td>
         </tr>`
       )
@@ -497,9 +497,9 @@ Kiểm tra hậu kiểm (Fact-Check):
           (l) => `
           <tr>
             <td class="tabular" style="white-space:nowrap;font-size:11.5px;">${esc(String(l.created_at).slice(0, 19).replace("T", " "))}</td>
-            <td><span class="badge badge-neutral">${esc(l.action)}</span></td>
-            <td>${esc(l.target_type)} #${esc(l.target_id ?? "—")}</td>
-            <td style="font-size:11.5px;font-family:monospace;">${esc(JSON.stringify(l.detail))}</td>
+            <td style="white-space:nowrap;"><span class="badge badge-neutral">${esc(l.action)}</span></td>
+            <td style="white-space:nowrap;">${esc(l.target_type)} #${esc(l.target_id ?? "—")}</td>
+            <td style="font-size:11.5px;font-family:monospace;word-break:break-word;overflow-wrap:anywhere;">${esc(JSON.stringify(l.detail))}</td>
           </tr>`
         )
         .join("");
@@ -534,13 +534,24 @@ Kiểm tra hậu kiểm (Fact-Check):
       ]);
       state.portfolio = portfolio;
 
-      const ollamaBadge = el("ollama-status-badge");
-      if (aiSt.service_online) {
-        ollamaBadge.classList.add("online");
-        ollamaBadge.innerHTML = `<span class="ollama-dot"></span>Ollama Online (${esc(aiSt.configured_model)})`;
+      const aiBadge = el("ollama-status-badge");
+      if (aiSt.provider === "gemini") {
+        if (aiSt.service_online) {
+          aiBadge.classList.add("online");
+          aiBadge.innerHTML = `<span class="ollama-dot"></span>Gemini Sẵn sàng (${esc(aiSt.configured_model)})`;
+        } else {
+          aiBadge.classList.remove("online");
+          aiBadge.innerHTML = `<span class="ollama-dot"></span>Gemini Chưa cấu hình · Fallback sẵn sàng`;
+        }
+      } else if (aiSt.provider === "offline") {
+        aiBadge.classList.add("online");
+        aiBadge.innerHTML = `<span class="ollama-dot"></span>Offline Rule-Narrative`;
+      } else if (aiSt.service_online) {
+        aiBadge.classList.add("online");
+        aiBadge.innerHTML = `<span class="ollama-dot"></span>Ollama Online (${esc(aiSt.configured_model)})`;
       } else {
-        ollamaBadge.classList.remove("online");
-        ollamaBadge.innerHTML = `<span class="ollama-dot"></span>Ollama Offline · Fallback sẵn sàng`;
+        aiBadge.classList.remove("online");
+        aiBadge.innerHTML = `<span class="ollama-dot"></span>Ollama Offline · Fallback sẵn sàng`;
       }
 
       if (!state.selectedProjectId && portfolio.projects.length > 0) {

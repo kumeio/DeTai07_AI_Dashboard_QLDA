@@ -109,6 +109,8 @@ class HealthOut(BaseModel):
     database_dialect: str
     database_ready: bool
     ai_provider: str
+    gemini_configured: bool = False
+    gemini_model: str = ""
     ollama_base_url: str
     ollama_model: str
     ollama_reachable: bool
@@ -335,6 +337,8 @@ class ExcelImportResultOut(BaseModel):
 
 class AIStatusOut(BaseModel):
     provider: str
+    gemini_configured: bool = False
+    gemini_model: str = ""
     ollama_base_url: str
     configured_model: str
     service_online: bool
@@ -344,7 +348,7 @@ class AIStatusOut(BaseModel):
 
 
 class AIReportGenerateRequest(BaseModel):
-    mode: Literal["auto", "ollama", "offline"] = "auto"
+    mode: Literal["auto", "gemini", "ollama", "offline"] = "auto"
     model_name: str | None = None
     as_of_date: date | None = None
     user_id: int | None = None

@@ -1,9 +1,9 @@
-"""Tầng 3: Tích hợp AI nội bộ qua Ollama, Ẩn danh PII, Hậu kiểm Chống Ảo giác & Phê duyệt Quản lý.
+"""Tầng 3: Tích hợp AI (mặc định Google Gemini API, tùy chọn Ollama nội bộ & Offline Fallback).
 
 Tuân thủ Mục X đề cương & Tiêu chí nghiệm thu VIII.4:
-- Ưu tiên Ollama chạy nội bộ (không gửi dữ liệu công trình ra ngoài).
-- 100% snapshot đầu vào được quét & che PII qua `redact_payload` trước khi gọi AI.
-- Mọi kết quả AI (kể cả từ Ollama lẫn Offline Fallback) đều phải đi qua `verify_ai_output`
+- Mặc định gọi Google Gemini API (`gemini-3.5-flash`, dự phòng `gemini-3.5-flash-lite`) qua header `x-goog-api-key`.
+- 100% snapshot đầu vào được quét & che PII qua `redact_payload` trước khi gọi AI (Zero-Leakage).
+- Mọi kết quả AI (Gemini, Ollama lẫn Offline Fallback) đều phải đi qua `verify_ai_output`
   để đối chiếu mã thực thể, cặp (thực thể | quy tắc) và số liệu với dữ liệu nguồn.
 - Chỉ Người quản lý (`MANAGER` / `ADMIN`) mới có quyền phê duyệt hoặc từ chối (`APPROVED` / `REJECTED`),
   và không cho phép duyệt báo cáo bị `FAILED` nếu không có cờ xác nhận ghi đè kèm giải trình.
@@ -30,17 +30,19 @@ DISCLAIMER_MD = (
 
 OFFLINE_MODEL_NAME = "deterministic-narrative-v1"
 
-SYSTEM_PROMPT_VI = """Bạn là trợ lý phân tích tiến độ dự án xây dựng nội bộ của Công ty CP XD-GT-DV-TM Miền Nam.
-QUY TẮC BẮT BUỘC:
-1. CHỈ sử dụng dữ liệu trong JSON đầu vào do người dùng cung cấp. Tuyệt đối KHÔNG tự bịa mã công việc, mã hạng mục, số liệu %, SPI hay quy tắc không có trong JSON.
-2. Mọi nhận định về rủi ro hoặc cảnh báo phải trích dẫn rõ nguồn theo định dạng [MÃ_THỰC_THỂ | MÃ_QUY_TẮC], ví dụ [T-06 | R01].
-3. Ghi rõ các chỉ số tổng hợp dự án theo đúng mẫu:
-   "Tiến độ kế hoạch dự án: **X.XX%** | Tiến độ thực tế dự án: **Y.YY%** | Độ lệch (SV): **Z.ZZ%** | SPI dự án: **S.SS** | Điểm sức khỏe: **H.HH/100** | Tổng số cảnh báo: **N**"
-4. Cuối `summary_md` phải kèm ghi chú tuân thủ rằng nội dung do AI hỗ trợ và cần Người quản lý phê duyệt.
-5. Trả về DUY NHẤT một đối tượng JSON hợp lệ có đúng 3 khóa:
-   - "summary_md": chuỗi Markdown tiếng Việt tóm tắt điều hành.
-   - "attention_points": danh sách object gồm {priority, title, detail, action, entity_code, rule_code}.
-   - "citations": danh sách object gồm {entity_type, entity_code, rule_code, metric_evidence}.
+SYSTEM_PROMPT_VI = """Bạn là trợ lý phân tích tiến độ dự án xây dựng của Công ty CP XD-GT-DV-TM Miền Nam.
+QUY TẮC BẮT BUỘC (NẾU VI PHẠM HỆ THỐNG SẼ ĐÁNH DẤU ẢO GIÁC):
+1. CHỈ sử dụng đúng mã và số liệu có trong JSON đầu vào. Tuyệt đối KHÔNG tự tạo thêm mã dự án (DA-...), mã hạng mục (HM-...), mã công việc (T-...) hay mã quy tắc (Rxx/DQxx) không có trong JSON.
+2. Mọi cặp [entity_code | rule_code] trong `summary_md`, `attention_points`, và `citations` BẮT BUỘC phải tồn tại chính xác trong mảng `alerts` của JSON đầu vào. Nếu mảng `alerts` rỗng (0 cảnh báo), chỉ dùng rule_code = "INFO" và entity_code là mã dự án hoặc mã hạng mục có trong JSON.
+3. Trong `summary_md`, BẮT BUỘC có đúng dòng chỉ số tổng hợp dự án sao chép chính xác từ `project` (giữ nguyên dấu chấm thập phân):
+   "Tiến độ kế hoạch dự án: **<planned_pct>%** | Tiến độ thực tế dự án: **<actual_pct>%** | Độ lệch (SV): **<schedule_variance_pct>%** | SPI dự án: **<spi>** | Điểm sức khỏe: **<health_score>/100** | Tổng số cảnh báo: **<total_alerts>**"
+4. Khi nhắc đến tiến độ % thực tế của một công việc hoặc SPI của bất kỳ hạng mục/công việc nào, PHẢI giữ chính xác giá trị trong JSON (không tự ước lượng hoặc làm tròn lệch).
+5. Cuối `summary_md` phải kèm nguyên văn lưu ý tuân thủ:
+   "> *Lưu ý tuân thủ: Nội dung tổng hợp có sự hỗ trợ của công cụ AI dựa trên dữ liệu chẩn đoán xác định; không thay thế kết luận chuyên môn cuối cùng khi chưa có xác nhận phê duyệt của Người quản lý.*"
+6. Trả về DUY NHẤT một đối tượng JSON hợp lệ có đúng 3 khóa:
+   - "summary_md": chuỗi Markdown tiếng Việt súc tích, chuyên nghiệp (3 mục: Chỉ số tổng quan, Vấn đề trọng tâm, Tiến độ hạng mục).
+   - "attention_points": danh sách object (tối đa 6 mục) gồm {priority, title, detail, action, entity_code, rule_code}.
+   - "citations": danh sách object (tối đa 12 mục) gồm {entity_type, entity_code, rule_code, metric_evidence} — chỉ lấy từ `alerts` (hoặc `work_items`/`project` với rule_code="INFO" khi không có cảnh báo).
 """
 
 _BRACKET_CITATION_RE = re.compile(r"\[\s*([A-Z0-9\-]+)\s*\|\s*(R\d{2}|DQ\d{2})\s*\]")
@@ -78,8 +80,49 @@ _TASK_ACTUAL_RE = re.compile(
 )
 
 
-def get_ollama_status(timeout_seconds: float = 1.5) -> dict[str, Any]:
-    """Kiểm tra trạng thái dịch vụ Ollama nội bộ và danh sách model đã tải."""
+def _sanitize_error_message(message: str) -> str:
+    """Đảm bảo chuỗi lỗi không bao giờ chứa API key nhạy cảm."""
+    safe = str(message)
+    if settings.gemini_api_key:
+        safe = safe.replace(settings.gemini_api_key, "[REDACTED_API_KEY]")
+    return safe
+
+
+def get_ai_status(timeout_seconds: float = 1.5) -> dict[str, Any]:
+    """Kiểm tra trạng thái nền tảng AI đang cấu hình (Google Gemini / Ollama / Offline)."""
+    provider = settings.ai_provider
+    gemini_configured = bool(settings.gemini_api_key)
+
+    if provider == "gemini":
+        available = [settings.gemini_model]
+        if settings.gemini_fallback_model and settings.gemini_fallback_model != settings.gemini_model:
+            available.append(settings.gemini_fallback_model)
+        return {
+            "provider": "gemini",
+            "gemini_configured": gemini_configured,
+            "gemini_model": settings.gemini_model,
+            "ollama_base_url": settings.ollama_base_url,
+            "configured_model": settings.gemini_model,
+            "service_online": gemini_configured,
+            "available_models": available if gemini_configured else [],
+            "offline_fallback_enabled": settings.ai_offline_fallback,
+            "prompt_version": settings.ai_prompt_version,
+        }
+
+    if provider == "offline":
+        return {
+            "provider": "offline",
+            "gemini_configured": gemini_configured,
+            "gemini_model": settings.gemini_model,
+            "ollama_base_url": settings.ollama_base_url,
+            "configured_model": OFFLINE_MODEL_NAME,
+            "service_online": True,
+            "available_models": [OFFLINE_MODEL_NAME],
+            "offline_fallback_enabled": True,
+            "prompt_version": settings.ai_prompt_version,
+        }
+
+    # Trường hợp ai_provider == "ollama"
     service_online = False
     models: list[str] = []
     try:
@@ -93,7 +136,9 @@ def get_ollama_status(timeout_seconds: float = 1.5) -> dict[str, Any]:
         models = []
 
     return {
-        "provider": settings.ai_provider,
+        "provider": "ollama",
+        "gemini_configured": gemini_configured,
+        "gemini_model": settings.gemini_model,
         "ollama_base_url": settings.ollama_base_url,
         "configured_model": settings.ollama_model,
         "service_online": service_online,
@@ -101,6 +146,10 @@ def get_ollama_status(timeout_seconds: float = 1.5) -> dict[str, Any]:
         "offline_fallback_enabled": settings.ai_offline_fallback,
         "prompt_version": settings.ai_prompt_version,
     }
+
+
+# Giữ tên hàm tương thích ngược cho các script cũ
+get_ollama_status = get_ai_status
 
 
 def build_ai_input_snapshot(run: DiagnosticRun) -> tuple[dict[str, Any], int]:
@@ -279,6 +328,87 @@ def _call_ollama_chat(snapshot: dict[str, Any], model_name: str) -> dict[str, An
     if not isinstance(parsed, dict):
         raise ValueError("Ollama không trả về đối tượng JSON hợp lệ.")
     return _normalize_ai_output(parsed)
+
+
+def _call_gemini_chat(snapshot: dict[str, Any], model_name: str) -> tuple[dict[str, Any], str]:
+    """Gửi payload JSON đã ẩn danh PII sang Google Gemini API (qua header x-goog-api-key)."""
+    api_key = settings.gemini_api_key
+    if not api_key:
+        raise RuntimeError("Chưa cấu hình GEMINI_API_KEY trong tệp môi trường .env.")
+
+    candidates: list[str] = [model_name.strip()]
+    if settings.gemini_fallback_model and settings.gemini_fallback_model not in candidates:
+        candidates.append(settings.gemini_fallback_model)
+
+    body = {
+        "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT_VI}]},
+        "contents": [
+            {
+                "role": "user",
+                "parts": [
+                    {
+                        "text": (
+                            "Hãy phân tích và tóm tắt điều hành bằng tiếng Việt dựa trên dữ liệu "
+                            "chẩn đoán sau (TUYỆT ĐỐI chỉ dùng đúng mã và số liệu có trong JSON):\n"
+                            + json.dumps(snapshot, ensure_ascii=False)
+                        )
+                    }
+                ],
+            }
+        ],
+        "generationConfig": {
+            "temperature": 0.1,
+            "responseMimeType": "application/json",
+        },
+    }
+    headers = {
+        "x-goog-api-key": api_key,
+        "Content-Type": "application/json",
+    }
+
+    last_error: str = "Unknown error"
+    for idx, candidate_model in enumerate(candidates):
+        endpoint = f"{settings.gemini_api_base_url}/models/{candidate_model}:generateContent"
+        try:
+            resp = httpx.post(
+                endpoint,
+                headers=headers,
+                json=body,
+                timeout=settings.gemini_timeout_seconds,
+            )
+            if resp.status_code in {404, 429, 503} and idx + 1 < len(candidates):
+                last_error = f"HTTP {resp.status_code} ({candidate_model})"
+                continue
+            resp.raise_for_status()
+            data = resp.json()
+            cands = data.get("candidates") or []
+            if not cands:
+                raise ValueError("Gemini không trả về candidates nào.")
+            parts = ((cands[0].get("content") or {}).get("parts")) or []
+            text_parts = [
+                str(p.get("text"))
+                for p in parts
+                if isinstance(p, dict) and p.get("text") and not p.get("thought")
+            ]
+            if not text_parts:
+                text_parts = [
+                    str(p.get("text")) for p in parts if isinstance(p, dict) and p.get("text")
+                ]
+            content = "\n".join(text_parts).strip()
+            if not content:
+                raise ValueError("Gemini trả về nội dung rỗng.")
+
+            parsed = json.loads(_strip_json_code_fence(content))
+            if not isinstance(parsed, dict):
+                raise ValueError("Gemini không trả về đối tượng JSON hợp lệ.")
+            return _normalize_ai_output(parsed), candidate_model
+        except Exception as exc:
+            last_error = _sanitize_error_message(str(exc))
+            if idx + 1 < len(candidates):
+                continue
+            raise RuntimeError(f"Lỗi gọi Gemini API ({candidate_model}): {last_error}") from exc
+
+    raise RuntimeError(f"Lỗi gọi Gemini API: {_sanitize_error_message(last_error)}")
 
 
 def generate_offline_narrative(snapshot: dict[str, Any]) -> dict[str, Any]:
@@ -588,7 +718,7 @@ def generate_and_persist_ai_report(
     model_name: str | None = None,
     user_id: int | None = None,
 ) -> AIReport:
-    """Sinh báo cáo tóm tắt AI (Ollama hoặc Offline Fallback), chạy hậu kiểm & lưu `AIReport`."""
+    """Sinh báo cáo tóm tắt AI (Gemini / Ollama / Offline Fallback), chạy hậu kiểm & lưu `AIReport`."""
     run = (
         db.query(DiagnosticRun)
         .options(selectinload(DiagnosticRun.alerts), selectinload(DiagnosticRun.project))
@@ -599,7 +729,6 @@ def generate_and_persist_ai_report(
         raise ValueError(f"Không tìm thấy phiên chẩn đoán ID={run_id}.")
 
     snapshot, redaction_count = build_ai_input_snapshot(run)
-    eff_model = (model_name or settings.ollama_model).strip()
     mode_norm = (mode or "auto").strip().lower()
 
     fallback_used = False
@@ -609,35 +738,63 @@ def generate_and_persist_ai_report(
         ai_output = generate_offline_narrative(snapshot)
         provider_used = "OFFLINE_RULE"
         model_used = OFFLINE_MODEL_NAME
+    elif mode_norm == "gemini":
+        eff_model = (model_name or settings.gemini_model).strip()
+        try:
+            ai_output, model_used = _call_gemini_chat(snapshot, eff_model)
+            provider_used = "GEMINI"
+        except Exception as exc:
+            raise RuntimeError(
+                f"Không thể gọi Google Gemini API (model={eff_model}): {_sanitize_error_message(str(exc))}"
+            ) from exc
     elif mode_norm == "ollama":
+        eff_model = (model_name or settings.ollama_model).strip()
         try:
             ai_output = _call_ollama_chat(snapshot, eff_model)
             provider_used = "OLLAMA"
             model_used = eff_model
         except Exception as exc:
             raise RuntimeError(
-                f"Không thể kết nối hoặc phân tích phản hồi từ Ollama ({settings.ollama_base_url}, model={eff_model}): {exc}"
+                f"Không thể kết nối hoặc phân tích phản hồi từ Ollama ({settings.ollama_base_url}, model={eff_model}): {_sanitize_error_message(str(exc))}"
             ) from exc
     else:  # auto
         if settings.ai_provider == "offline":
             ai_output = generate_offline_narrative(snapshot)
             provider_used = "OFFLINE_RULE"
             model_used = OFFLINE_MODEL_NAME
-        else:
+        elif settings.ai_provider == "gemini":
+            eff_model = (model_name or settings.gemini_model).strip()
             try:
-                ai_output = _call_ollama_chat(snapshot, eff_model)
-                provider_used = "OLLAMA"
-                model_used = eff_model
+                ai_output, model_used = _call_gemini_chat(snapshot, eff_model)
+                provider_used = "GEMINI"
             except Exception as exc:
+                safe_err = _sanitize_error_message(str(exc))
                 if not settings.ai_offline_fallback:
                     raise RuntimeError(
-                        f"Ollama không khả dụng ({exc}) và AI_OFFLINE_FALLBACK đang tắt."
+                        f"Google Gemini không khả dụng ({safe_err}) và AI_OFFLINE_FALLBACK đang tắt."
                     ) from exc
                 ai_output = generate_offline_narrative(snapshot)
                 provider_used = "OFFLINE_RULE"
                 model_used = OFFLINE_MODEL_NAME
                 fallback_used = True
-                fallback_reason = str(exc)
+                fallback_reason = safe_err
+        else:
+            eff_model = (model_name or settings.ollama_model).strip()
+            try:
+                ai_output = _call_ollama_chat(snapshot, eff_model)
+                provider_used = "OLLAMA"
+                model_used = eff_model
+            except Exception as exc:
+                safe_err = _sanitize_error_message(str(exc))
+                if not settings.ai_offline_fallback:
+                    raise RuntimeError(
+                        f"Ollama không khả dụng ({safe_err}) và AI_OFFLINE_FALLBACK đang tắt."
+                    ) from exc
+                ai_output = generate_offline_narrative(snapshot)
+                provider_used = "OFFLINE_RULE"
+                model_used = OFFLINE_MODEL_NAME
+                fallback_used = True
+                fallback_reason = safe_err
 
     fact_status, fact_details = verify_ai_output(ai_output, snapshot)
     fact_details["fallback_used"] = fallback_used

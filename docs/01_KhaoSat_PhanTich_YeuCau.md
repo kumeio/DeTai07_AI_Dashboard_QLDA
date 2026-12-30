@@ -20,7 +20,7 @@ Tại các doanh nghiệp thi công xây dựng – giao thông – hạ tầng,
 - Nhập tiến độ trực tiếp trên web hoặc **import từ biểu mẫu Excel chuẩn** kèm kiểm định chất lượng dữ liệu (`DQ01–DQ08`).
 - Cung cấp **Dashboard quản trị** hiển thị trực quan: tiến độ kế hoạch vs thực tế, chỉ số `SV%`, `SPI`, điểm sức khỏe dự án, biểu đồ S-Curve, tiến độ theo hạng mục/Gantt và danh sách công việc trễ hạn.
 - Chạy **Động cơ Chẩn đoán xác định (`R01–R10`)** dựa hoàn toàn trên công thức toán học và quy tắc rõ ràng (không tự suy diễn), kèm bằng chứng nguồn (`evidence_json`).
-- Tích hợp **AI nội bộ qua Ollama** (ưu tiên chạy cục bộ trong mạng Công ty để bảo vệ dữ liệu mật, kèm chế độ dự phòng Offline) để tóm tắt tình trạng và gợi ý điểm cần chú ý; **mọi kết quả AI bắt buộc qua lớp hậu kiểm đối chiếu số liệu và có Người quản lý xác nhận (`APPROVED`)**.
+- Tích hợp **AI đa nhà cung cấp — mặc định Google Gemini API (`gemini-3.5-flash`, dự phòng `gemini-3.5-flash-lite`)** kèm tùy chọn **Ollama nội bộ** (ưu tiên trong mạng LAN kín) và chế độ dự phòng Offline để tóm tắt tình trạng và gợi ý điểm cần chú ý; **mọi payload gửi sang AI đều bắt buộc ẩn danh PII (`DQ08`), mọi kết quả AI bắt buộc qua lớp hậu kiểm đối chiếu số liệu và có Người quản lý xác nhận (`APPROVED`)**.
 - Xuất báo cáo quản trị ra Excel (`.xlsx`), Word (`.docx`) và PDF (`.pdf`), lưu nhật ký kiểm toán (`audit_logs`).
 
 ---
@@ -45,7 +45,7 @@ Tại các doanh nghiệp thi công xây dựng – giao thông – hạ tầng,
 | `FR-03` | Nhập/Xuất Excel chuẩn | Tải biểu mẫu Excel chuẩn, kiểm định chất lượng `DQ01–DQ08` trước khi lưu, báo lỗi rõ dòng/cột, hỗ trợ xuất lại Excel tổng hợp. | Tiêu chí VIII.5 |
 | `FR-04` | Chẩn đoán tiến độ xác định | Tính `Planned%`, `Actual%`, `SV%`, `SPI`, `Health Score`; chạy 10 quy tắc `R01–R10`; lưu snapshot bất biến (`snapshot_hash`) và bằng chứng `evidence_json`. | Tiêu chí VIII.3 |
 | `FR-05` | Dashboard quản trị | Hiển thị thẻ KPI, biểu đồ S-Curve kế hoạch vs thực tế, tiến độ theo hạng mục, Gantt/Timeline, bộ lọc công việc trễ hạn & quá tải. | Tiêu chí VIII.2 |
-| `FR-06` | Tóm tắt AI (Ollama) & Hậu kiểm | Ẩn danh PII (`DQ08`), gửi gói snapshot sang Ollama sinh tóm tắt + điểm cần chú ý kèm trích dẫn `[T-xx | Rxx]`; tự động đối chiếu số liệu (`VERIFIED` / `NEEDS_REVIEW`). | Tiêu chí VIII.4 |
+| `FR-06` | Tóm tắt AI (Gemini / Ollama) & Hậu kiểm | Ẩn danh PII (`DQ08`), gửi gói snapshot sang Google Gemini API (mặc định) hoặc Ollama nội bộ sinh tóm tắt + điểm cần chú ý kèm trích dẫn `[T-xx | Rxx]`; tự động đối chiếu số liệu (`VERIFIED` / `NEEDS_REVIEW` / `FAILED`). | Tiêu chí VIII.4 |
 | `FR-07` | Phê duyệt kết quả AI | Hàng đợi duyệt cho Quản lý (`DRAFT → APPROVED / REJECTED`), lưu người duyệt, thời điểm duyệt và nhận xét chuyên môn. | Tiêu chí VIII.4 |
 | `FR-08` | Xuất báo cáo & Kiểm toán | Xuất báo cáo Word/PDF ghi rõ trạng thái phê duyệt AI; ghi log toàn bộ thao tác quan trọng vào `audit_logs`. | Tiêu chí VIII.5 |
 
@@ -53,6 +53,6 @@ Tại các doanh nghiệp thi công xây dựng – giao thông – hạ tầng,
 
 ## 5. Yêu cầu phi chức năng & Tuân thủ Mục X Đề cương
 - **Tính xác định (Determinism):** Chạy chẩn đoán lặp lại trên cùng một tập dữ liệu tại cùng ngày `as_of_date` luôn trả về cùng một danh sách cảnh báo và `snapshot_hash`.
-- **Bảo mật & Đạo đức AI (Lý do chọn Ollama):** Triển khai mô hình ngôn ngữ lớn nội bộ qua **Ollama** (`localhost:11434`, mặc định `qwen2.5:7b`) bảo đảm dữ liệu tiến độ không rời khỏi hạ tầng Công ty. Đồng thời vẫn tích hợp lớp che PII (`DQ08`), ghi rõ tên model + phiên bản prompt và cảnh báo *"Kết quả AI không phải kết luận chuyên môn cuối cùng khi chưa có xác nhận của người quản lý"*.
+- **Bảo mật & Đạo đức AI (Gemini mặc định + Ollama nội bộ tùy chọn):** Mặc định sử dụng **Google Gemini API** (`gemini-3.5-flash`, dự phòng `gemini-3.5-flash-lite`) qua khóa lưu riêng trong `.env` (không commit Git) và **bắt buộc ẩn danh PII (`DQ08`) trước khi gửi**. Khi triển khai trong mạng LAN kín với hồ sơ mật, có thể chuyển 1 dòng cấu hình sang **Ollama nội bộ** (`localhost:11434`, `qwen2.5:7b`). Mọi báo cáo AI đều ghi rõ nhà cung cấp, tên model + phiên bản prompt và cảnh báo *"Kết quả AI không phải kết luận chuyên môn cuối cùng khi chưa có xác nhận của người quản lý"*.
 - **Dữ liệu thử nghiệm:** 100% dữ liệu giả lập/ẩn danh (`DA-GT-2026-01`, `DA-XD-2026-02`, `CDT-MN-001/002`), không sử dụng hồ sơ thật nội bộ.
 - **Khả năng bàn giao & di chuyển CSDL:** Chạy được ngay trên SQLite với 1 lệnh khởi động và có thể chuyển sang MySQL của Công ty chỉ bằng việc cập nhật `DATABASE_URL` trong `.env`.

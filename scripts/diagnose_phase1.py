@@ -66,11 +66,63 @@ def check_structure_and_docs() -> dict:
     }
 
 
-def check_ollama_connection() -> dict:
+def check_ai_provider_connection() -> dict:
+    provider = settings.ai_provider.strip().lower()
+    if provider == "gemini":
+        key_configured = bool(settings.gemini_api_key.strip())
+        service_online = False
+        error_msg: str | None = None
+        if key_configured:
+            try:
+                resp = httpx.get(
+                    f"{settings.gemini_api_base_url.rstrip('/')}/models/{settings.gemini_model}",
+                    headers={"x-goog-api-key": settings.gemini_api_key.strip()},
+                    timeout=8.0,
+                )
+                if resp.status_code == 200:
+                    service_online = True
+                else:
+                    error_msg = f"HTTP {resp.status_code}"
+            except Exception as exc:
+                error_msg = type(exc).__name__
+        else:
+            error_msg = "Thiếu GEMINI_API_KEY trong .env"
+
+        if service_online:
+            status = "PASS"
+            note = (
+                f"Google Gemini ({settings.gemini_model}, dự phòng {settings.gemini_fallback_model}) "
+                "đã kết nối thành công qua HTTPS."
+            )
+        elif settings.ai_offline_fallback:
+            status = "WARN"
+            note = (
+                f"Không kết nối được Gemini ({error_msg}); "
+                "AI_OFFLINE_FALLBACK=true đã sẵn sàng cho chế độ dự phòng."
+            )
+        else:
+            status = "FAIL"
+            note = f"Không kết nối được Gemini ({error_msg}) và Offline Fallback đang tắt."
+
+        return {
+            "check_id": "P1-02",
+            "name": "Kết nối AI (Google Gemini API)",
+            "status": status,
+            "details": {
+                "provider": provider,
+                "gemini_configured": key_configured,
+                "configured_model": settings.gemini_model,
+                "fallback_model": settings.gemini_fallback_model,
+                "service_online": service_online,
+                "offline_fallback_enabled": settings.ai_offline_fallback,
+                "note": note,
+            },
+        }
+
     ollama_bin = shutil.which("ollama")
     service_online = False
     models: list[str] = []
-    error_msg: str | None = None
+    error_msg = None
 
     try:
         resp = httpx.get(f"{settings.ollama_base_url}/api/tags", timeout=2.0)
@@ -272,7 +324,7 @@ def check_phase1_api() -> dict:
 def main() -> int:
     checks = [
         check_structure_and_docs(),
-        check_ollama_connection(),
+        check_ai_provider_connection(),
         check_database_schema(),
         check_seed_and_idempotency(),
         check_foreign_keys(),

@@ -25,7 +25,7 @@ from app.services.rule_engine import run_and_persist_diagnostics
 from data.seed_data import DEFAULT_AS_OF_DATE, seed_database
 
 
-def check_ollama_gateway_and_fallback() -> dict:
+def check_ai_gateway_and_fallback() -> dict:
     init_db(engine)
     with SessionLocal() as db:
         seed_database(db, reset=True)
@@ -54,14 +54,19 @@ def check_ollama_gateway_and_fallback() -> dict:
     )
     return {
         "check_id": "P4-01",
-        "name": "Cổng Ollama nội bộ & Cơ chế dự phòng Offline Fallback",
+        "name": "Cổng AI (Google Gemini / Ollama) & Cơ chế dự phòng Offline Fallback",
         "status": "PASS" if ok else "FAIL",
         "details": {
-            "ollama_service_online": st["service_online"],
+            "provider": st.get("provider"),
+            "gemini_configured": st.get("gemini_configured"),
+            "gemini_model": st.get("gemini_model"),
+            "service_online": st["service_online"],
             "configured_model": st["configured_model"],
             "project_1_provider_used": b1["provider"],
+            "project_1_model_used": b1["model_name"],
             "project_1_fact_check": b1["fact_check_status"],
             "project_2_provider_used": b2["provider"],
+            "project_2_model_used": b2["model_name"],
             "project_2_fact_check": b2["fact_check_status"],
             "fallback_used": b1["fact_check_details"].get("fallback_used", False),
         },
@@ -185,7 +190,7 @@ def check_manager_rbac_and_approval_audit() -> dict:
 
 def main() -> int:
     checks = [
-        check_ollama_gateway_and_fallback(),
+        check_ai_gateway_and_fallback(),
         check_pii_redaction_before_ai(),
         check_fact_checker_hallucination_detection(),
         check_manager_rbac_and_approval_audit(),
@@ -202,7 +207,7 @@ def main() -> int:
     }
     overall = "PASS" if summary["fail"] == 0 else "FAIL"
     report = {
-        "phase": "Giai đoạn 4 — Tích hợp Ollama nội bộ, Ẩn danh PII, Hậu kiểm & Phê duyệt AI",
+        "phase": "Giai đoạn 4 — Tích hợp AI (Google Gemini / Ollama), Ẩn danh PII, Hậu kiểm & Phê duyệt AI",
         "overall_status": overall,
         "summary": summary,
         "checks": checks,

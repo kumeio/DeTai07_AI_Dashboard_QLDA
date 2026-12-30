@@ -85,20 +85,40 @@ def layer_1_environment() -> dict:
             writable_ok = False
 
     env_example_ok = (ROOT_DIR / ".env.example").is_file()
-    ai_st = ai_service.get_ollama_status(timeout_seconds=1.5)
-    ollama_ready = ai_st["service_online"] or ai_st["offline_fallback_enabled"]
+    ai_st = ai_service.get_ai_status(timeout_seconds=1.5)
+    gemini_reachable = False
+    if ai_st["provider"] == "gemini" and ai_st.get("gemini_configured"):
+        try:
+            import httpx
 
-    ok = py_ok and not missing_pkgs and writable_ok and env_example_ok and ollama_ready
+            r_gem = httpx.get(
+                f"{settings.gemini_api_base_url}/models/{settings.gemini_model}",
+                headers={"x-goog-api-key": settings.gemini_api_key},
+                timeout=5.0,
+            )
+            gemini_reachable = r_gem.status_code == 200
+        except Exception:
+            gemini_reachable = False
+
+    ai_ready = (
+        gemini_reachable
+        if ai_st["provider"] == "gemini" and ai_st.get("gemini_configured")
+        else (ai_st["service_online"] or ai_st["offline_fallback_enabled"])
+    )
+
+    ok = py_ok and not missing_pkgs and writable_ok and env_example_ok and ai_ready
     return {
         "layer_id": "L1_ENVIRONMENT",
-        "name": "Tầng 1 — Môi trường Python, Thư viện, Quyền ghi & Ollama Gateway",
+        "name": "Tầng 1 — Môi trường Python, Thư viện, Quyền ghi & AI Gateway (Gemini/Ollama)",
         "status": "PASS" if ok else "FAIL",
         "details": {
             "python_version": sys.version.split()[0],
             "missing_packages": missing_pkgs,
             "data_and_exports_writable": writable_ok,
             "env_example_present": env_example_ok,
-            "ollama_online": ai_st["service_online"],
+            "ai_provider": ai_st["provider"],
+            "gemini_configured": ai_st.get("gemini_configured", False),
+            "gemini_reachable": gemini_reachable,
             "configured_model": ai_st["configured_model"],
             "offline_fallback_enabled": ai_st["offline_fallback_enabled"],
         },
@@ -442,12 +462,20 @@ def main() -> int:
 
     layers = [fn() for fn in runners]
 
-    # Khôi phục trạng thái demo sạch: Seed + 1 phiên chẩn đoán + 1 bản nháp AI trên DA-GT-2026-01
+    # Khôi phục trạng thái demo sạch: Seed + 1 phiên chẩn đoán + 1 bản nháp AI (auto -> ưu tiên Gemini)
+    demo_ai_meta = {}
     with SessionLocal() as db:
         seed_database(db, reset=True)
         p1 = db.query(Project).filter(Project.code == "DA-GT-2026-01").one()
         run = run_and_persist_diagnostics(db, p1.id, as_of_date=DEFAULT_AS_OF_DATE, user_id=2)
-        ai_service.generate_and_persist_ai_report(db, run.id, mode="offline", user_id=2)
+        demo_rep = ai_service.generate_and_persist_ai_report(db, run.id, mode="auto", user_id=2)
+        demo_ai_meta = {
+            "provider": demo_rep.provider,
+            "model_name": demo_rep.model_name,
+            "fact_check_status": demo_rep.fact_check_status,
+            "redaction_count": demo_rep.redaction_count,
+            "report_id": demo_rep.id,
+        }
 
     passed = sum(1 for l in layers if l["status"] == "PASS")
     failed = sum(1 for l in layers if l["status"] == "FAIL")
@@ -458,7 +486,12 @@ def main() -> int:
         "mode": args.mode,
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "overall_status": overall,
-        "summary": {"total_layers": len(layers), "pass": passed, "fail": failed},
+        "summary": {
+            "total_layers": len(layers),
+            "pass": passed,
+            "fail": failed,
+            "demo_ai": demo_ai_meta,
+        },
         "layers": layers,
     }
 
@@ -474,6 +507,10 @@ def main() -> int:
     for l in layers:
         print(f"[{l['status']:4s}] {l['layer_id']:22s} | {l['name']}")
     print("-" * 82)
+    print(
+        f"Demo AI Report #{demo_ai_meta['report_id']}: provider={demo_ai_meta['provider']} | "
+        f"model={demo_ai_meta['model_name']} | fact_check={demo_ai_meta['fact_check_status']}"
+    )
     print(f"Báo cáo chi tiết đã lưu tại: {out_path}")
     return 0 if failed == 0 else 1
 

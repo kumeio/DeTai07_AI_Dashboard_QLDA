@@ -25,7 +25,7 @@ def test_offline_generation_verified_for_both_projects() -> None:
     with TestClient(app) as client:
         r_status = client.get("/api/ai/status")
         assert r_status.status_code == 200
-        assert r_status.json()["provider"] == "ollama"
+        assert r_status.json()["provider"] in {"gemini", "ollama", "offline"}
         assert r_status.json()["offline_fallback_enabled"] is True
 
         projects = client.get("/api/projects").json()
@@ -61,8 +61,9 @@ def test_offline_generation_verified_for_both_projects() -> None:
 
 def test_auto_mode_falls_back_when_ollama_unreachable(monkeypatch: pytest.MonkeyPatch) -> None:
     def _boom(_snapshot, _model_name):
-        raise ConnectionError("Ollama service offline")
+        raise ConnectionError("AI provider unreachable")
 
+    monkeypatch.setattr(ai_service, "_call_gemini_chat", _boom)
     monkeypatch.setattr(ai_service, "_call_ollama_chat", _boom)
 
     with TestClient(app) as client:
@@ -75,11 +76,16 @@ def test_auto_mode_falls_back_when_ollama_unreachable(monkeypatch: pytest.Monkey
         assert body["fact_check_details"]["fallback_used"] is True
         assert body["fact_check_status"] == "VERIFIED"
 
-        # Chế độ strict mode="ollama" phải trả 503 khi Ollama lỗi
-        r_strict = client.post(
+        # Chế độ strict mode="gemini" và mode="ollama" phải trả 503 khi provider lỗi
+        r_strict_gem = client.post(
+            f"/api/projects/{p1_id}/ai-summary", json={"mode": "gemini", "user_id": 2}
+        )
+        assert r_strict_gem.status_code == 503
+
+        r_strict_oll = client.post(
             f"/api/projects/{p1_id}/ai-summary", json={"mode": "ollama", "user_id": 2}
         )
-        assert r_strict.status_code == 503
+        assert r_strict_oll.status_code == 503
 
 
 def test_pii_zero_leakage_into_ollama_payload(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -331,3 +337,82 @@ def test_manager_review_rbac_and_failed_gate(monkeypatch: pytest.MonkeyPatch) ->
     with SessionLocal() as db:
         reviews = db.query(AuditLog).filter(AuditLog.action == "REVIEW_AI_REPORT").count()
         assert reviews == 2
+
+
+def test_gemini_mode_pii_zero_leakage_and_fact_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    raw_phone = "0911.222.333"
+    raw_email = "private@miennam.vn"
+    raw_cccd = "079098111222"
+    raw_contract = "HD-MAT-2026/12"
+
+    with SessionLocal() as db:
+        t06 = db.query(Task).filter(Task.code == "T-06").one()
+        t06.issue_note = (
+            f"SĐT {raw_phone}, email {raw_email}, CCCD: {raw_cccd}, Hợp đồng số: {raw_contract}."
+        )
+        p1 = db.query(Project).filter(Project.code == "DA-GT-2026-01").one()
+        db.commit()
+        run = run_and_persist_diagnostics(db, p1.id, as_of_date=DEFAULT_AS_OF_DATE, user_id=2)
+        run_id = run.id
+        planned, actual, spi, health, total_alerts = (
+            run.planned_pct,
+            run.actual_pct,
+            run.spi,
+            run.health_score,
+            len(run.alerts),
+        )
+
+    captured: dict = {}
+
+    def _spy_gemini(snapshot: dict, model_name: str) -> tuple[dict, str]:
+        captured["snapshot"] = snapshot
+        captured["model_name"] = model_name
+        return (
+            {
+                "summary_md": (
+                    f"Tiến độ kế hoạch dự án: **{planned:.2f}%** | Tiến độ thực tế dự án: **{actual:.2f}%** | "
+                    f"SPI dự án: **{spi:.2f}** | Điểm sức khỏe: **{health:.2f}/100** | "
+                    f"Tổng số cảnh báo: **{total_alerts}**.\n"
+                    "- **[T-06 | R01]** đang quá hạn cần tăng cường nguồn lực."
+                ),
+                "attention_points": [
+                    {
+                        "priority": "CRITICAL",
+                        "title": "[T-06 | R01] Xử lý quá hạn",
+                        "detail": "Công việc [T-06 | R01] đang quá hạn.",
+                        "action": "Bổ sung tổ đội cẩu lắp.",
+                        "entity_code": "T-06",
+                        "rule_code": "R01",
+                    }
+                ],
+                "citations": [
+                    {
+                        "entity_type": "TASK",
+                        "entity_code": "T-06",
+                        "rule_code": "R01",
+                        "metric_evidence": "overdue_days=9",
+                    }
+                ],
+            },
+            model_name,
+        )
+
+    monkeypatch.setattr(ai_service, "_call_gemini_chat", _spy_gemini)
+
+    with TestClient(app) as client:
+        r = client.post(
+            f"/api/diagnostics/runs/{run_id}/ai-summary",
+            json={"mode": "gemini", "model_name": "gemini-3.5-flash", "user_id": 2},
+        )
+        assert r.status_code == 200
+        body = r.json()
+
+    assert body["provider"] == "GEMINI"
+    assert body["model_name"] == "gemini-3.5-flash"
+    assert body["fact_check_status"] == "VERIFIED", body["fact_check_details"]
+    assert body["redaction_count"] >= 4
+
+    sent_dump = json.dumps(captured["snapshot"], ensure_ascii=False)
+    for secret in (raw_phone, raw_email, raw_cccd, raw_contract):
+        assert secret not in sent_dump, f"Lộ PII sang Gemini: {secret}"
+

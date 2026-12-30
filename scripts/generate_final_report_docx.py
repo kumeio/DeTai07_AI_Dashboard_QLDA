@@ -114,7 +114,7 @@ def build_final_report_docx(out_path: Path) -> Path:
             ["Thời lượng", "12 tuần (Mốc báo cáo: Tuần 4, Tuần 8, Tuần 12)"],
             ["Sinh viên thực hiện", "Họ tên: ........................................   Mã SV: ........................"],
             ["Cán bộ hướng dẫn", "........................................................................................"],
-            ["Công nghệ chính", "Python 3.12, FastAPI, SQLAlchemy (SQLite/MySQL), Ollama (qwen2.5:7b), openpyxl, python-docx, reportlab, HTML/CSS/JS SPA"],
+            ["Công nghệ chính", "Python 3.12, FastAPI, SQLAlchemy (SQLite/MySQL), Google Gemini API (gemini-3.5-flash / gemini-3.5-flash-lite), Ollama tùy chọn, openpyxl, python-docx, reportlab, HTML/CSS/JS SPA"],
         ],
         col_widths=[5.0, 12.0],
     )
@@ -134,8 +134,8 @@ def build_final_report_docx(out_path: Path) -> Path:
     doc.add_paragraph(
         "Đề tài 07 xây dựng một hệ thống hoàn chỉnh cho phép quản lý danh mục dự án theo cấu trúc WBS, "
         "chạy động cơ chẩn đoán tiến độ bằng quy tắc xác định (100% không tự suy diễn), hiển thị Web Dashboard "
-        "quản trị trực quan và tích hợp AI nội bộ qua Ollama để tóm tắt báo cáo có đối chiếu dữ liệu nguồn "
-        "cùng quy trình Người quản lý phê duyệt trước khi xuất báo cáo chính thức."
+        "quản trị trực quan và tích hợp AI (mặc định Google Gemini API có ẩn danh PII bắt buộc, tùy chọn Ollama nội bộ) "
+        "để tóm tắt báo cáo có đối chiếu dữ liệu nguồn cùng quy trình Người quản lý phê duyệt trước khi xuất báo cáo chính thức."
     )
 
     # ===== CHƯƠNG 2 =====
@@ -165,14 +165,14 @@ def build_final_report_docx(out_path: Path) -> Path:
             ["5", "progress_logs", "Nhật ký tiến độ theo thời gian, ghi rõ nguồn dữ liệu (WEB, EXCEL_IMPORT, SEED)."],
             ["6", "diagnostic_runs", "Phiên chẩn đoán bất biến lưu KPI EVM, Điểm sức khỏe, DQ Score & SHA-256 snapshot_hash."],
             ["7", "diagnostic_alerts", "Chi tiết cảnh báo DQ01–DQ08 & R01–R10 kèm evidence_json và trạng thái ack."],
-            ["8", "ai_reports", "Báo cáo tóm tắt AI (Ollama / OFFLINE_RULE), trích dẫn, kết quả hậu kiểm & phê duyệt."],
+            ["8", "ai_reports", "Báo cáo tóm tắt AI (GEMINI / OLLAMA / OFFLINE_RULE), trích dẫn, kết quả hậu kiểm & phê duyệt."],
             ["9", "audit_logs", "Nhật ký kiểm toán toàn bộ thao tác CRUD, Import/Export, Chẩn đoán & Phê duyệt AI."],
         ],
         col_widths=[1.4, 4.0, 11.6],
     )
 
     # ===== CHƯƠNG 3 =====
-    doc.add_heading("CHƯƠNG 3. ĐỘNG CƠ CHẨN ĐOÁN XÁC ĐỊNH & AI NỘI BỘ OLLAMA", level=1)
+    doc.add_heading("CHƯƠNG 3. ĐỘNG CƠ CHẨN ĐOÁN XÁC ĐỊNH & AI (GEMINI / OLLAMA)", level=1)
     doc.add_heading("3.1. Công thức EVM & Điểm sức khỏe dự án", level=2)
     doc.add_paragraph(
         "Tại ngày mốc báo cáo as_of_date, tiến độ kế hoạch kỳ vọng của từng công việc được tính tuyến tính trong "
@@ -196,14 +196,16 @@ def build_final_report_docx(out_path: Path) -> Path:
         col_widths=[3.6, 2.8, 10.6],
     )
 
-    doc.add_heading("3.3. Tích hợp Ollama nội bộ, Hậu kiểm & Phê duyệt Quản lý", level=2)
+    doc.add_heading("3.3. Tích hợp Google Gemini / Ollama, Hậu kiểm & Phê duyệt Quản lý", level=2)
     doc.add_paragraph(
-        "Hệ thống ưu tiên kết nối mô hình AI cục bộ Ollama (http://localhost:11434, model mặc định qwen2.5:7b) "
-        "nhằm bảo đảm dữ liệu công trình không rời khỏi hạ tầng Công ty. Trước khi gửi sang AI, toàn bộ payload "
-        "được ẩn danh PII qua redact_payload. Khi nhận kết quả từ Ollama (hoặc từ bộ sinh dự phòng OFFLINE_RULE), "
-        "bộ hậu kiểm Fact-Check Verifier tự động đối chiếu mã thực thể, cặp [Mã | Quy tắc], số liệu %/SPI/tổng cảnh báo "
-        "với snapshot gốc và gắn nhãn VERIFIED / NEEDS_REVIEW / FAILED. Chỉ tài khoản MANAGER hoặc ADMIN mới có quyền "
-        "phê duyệt báo cáo AI; báo cáo FAILED bị chặn phê duyệt nếu không có xác nhận ghi đè kèm giải trình."
+        "Hệ thống mặc định kết nối Google Gemini API (gemini-3.5-flash qua HTTPS, tự động chuyển dự phòng sang "
+        "gemini-3.5-flash-lite khi gặp lỗi 404/429/503) và hỗ trợ tùy chọn Ollama nội bộ (http://localhost:11434, "
+        "qwen2.5:7b) cho mạng LAN kín. Trước khi gửi sang AI, toàn bộ payload bắt buộc được ẩn danh PII qua "
+        "redact_payload và khóa API được che khỏi mọi thông báo lỗi. Khi nhận kết quả từ Gemini, Ollama hoặc bộ sinh "
+        "dự phòng OFFLINE_RULE, bộ hậu kiểm Fact-Check Verifier tự động đối chiếu mã thực thể, cặp [Mã | Quy tắc], "
+        "số liệu %/SPI/tổng cảnh báo với snapshot gốc và gắn nhãn VERIFIED / NEEDS_REVIEW / FAILED. Chỉ tài khoản "
+        "MANAGER hoặc ADMIN mới có quyền phê duyệt báo cáo AI; báo cáo FAILED bị chặn phê duyệt nếu không có xác nhận "
+        "ghi đè kèm giải trình."
     )
 
     # ===== CHƯƠNG 4 =====
@@ -212,7 +214,7 @@ def build_final_report_docx(out_path: Path) -> Path:
         "Giao diện Web Dashboard SPA được xây dựng bằng HTML5/CSS3/Vanilla JS thuần (Zero-CDN), chạy trực tiếp "
         "trong mạng nội bộ không cần kết nối Internet. Gồm 5 phân hệ tab: (1) Tổng quan & đường cong S-Curve; "
         "(2) Lịch biểu Gantt & cập nhật tiến độ trực tiếp; (3) Cảnh báo chẩn đoán R01–R10 kèm xem bằng chứng JSON "
-        "và luồng tiếp nhận xử lý; (4) Tóm tắt AI Ollama & khu vực Người quản lý phê duyệt RBAC; "
+        "và luồng tiếp nhận xử lý; (4) Tóm tắt AI (Google Gemini / Ollama) & khu vực Người quản lý phê duyệt RBAC; "
         "(5) Nhập biểu mẫu Excel có cổng DQ01–DQ08, xuất báo cáo Excel 3 sheet / Word (.docx) / PDF Unicode tiếng Việt "
         "và nhật ký kiểm toán Audit Logs."
     )
@@ -233,7 +235,7 @@ def build_final_report_docx(out_path: Path) -> Path:
             diag_layers.append([l["layer_id"], l["name"], l["status"]])
     if not diag_layers:
         diag_layers = [
-            ["L1_ENVIRONMENT", "Tầng 1 — Môi trường Python, Thư viện & Ollama Gateway", "PASS"],
+            ["L1_ENVIRONMENT", "Tầng 1 — Môi trường Python, Thư viện & AI Gateway", "PASS"],
             ["L2_DATABASE_INTEGRITY", "Tầng 2 — Toàn vẹn CSDL 9 bảng, FK, Trọng số WBS & DAG", "PASS"],
             ["L3_RULE_ENGINE", "Tầng 3 — Động cơ Chẩn đoán DQ01–DQ08, R01–R10 & SHA-256", "PASS"],
             ["L4_API_AND_DASHBOARD", "Tầng 4 — REST API, Giao diện Web Dashboard SPA & Tĩnh", "PASS"],
@@ -267,15 +269,16 @@ def build_final_report_docx(out_path: Path) -> Path:
     doc.add_paragraph(
         "Sau 12 tuần triển khai qua 6 giai đoạn, đề tài đã hoàn thiện đầy đủ 5 nhóm sản phẩm bàn giao tại Mục VII "
         "của đề cương: (1) Mô hình dữ liệu 9 bảng chuẩn hóa hỗ trợ SQLite/MySQL; (2) Web Dashboard tiến độ dự án "
-        "mẫu trực quan offline-ready; (3) Chức năng tóm tắt báo cáo bằng AI nội bộ Ollama có hậu kiểm chống ảo giác "
-        "và quy trình Người quản lý phê duyệt; (4) Bộ dữ liệu mẫu ẩn danh, 3 tệp Excel thử nghiệm và 12 kịch bản UAT "
-        "(tổng 38/38 test tự động đạt); (5) Mã nguồn sạch kèm lịch sử Git rõ ràng, công cụ chẩn đoán 6 tầng và "
-        "bộ tài liệu hướng dẫn, nhật ký 12 tuần cùng báo cáo tổng kết."
+        "mẫu trực quan offline-ready; (3) Chức năng tóm tắt báo cáo bằng AI (Google Gemini mặc định, Ollama tùy chọn, "
+        "OFFLINE_RULE dự phòng) có hậu kiểm chống ảo giác và quy trình Người quản lý phê duyệt; (4) Bộ dữ liệu mẫu "
+        "ẩn danh, 3 tệp Excel thử nghiệm và 12 kịch bản UAT (tổng 39/39 test tự động đạt); (5) Mã nguồn sạch kèm "
+        "lịch sử Git rõ ràng, công cụ chẩn đoán 6 tầng và bộ tài liệu hướng dẫn, nhật ký 12 tuần cùng báo cáo tổng kết."
     )
     doc.add_paragraph(
-        "Cam kết bảo mật & đạo đức AI (Mục X): Hệ thống chỉ sử dụng dữ liệu giả lập/ẩn danh, ưu tiên triển khai "
-        "Ollama nội bộ, tự động che PII trước khi gửi AI, ghi nhận đầy đủ tên model/phiên bản prompt và khẳng định "
-        "kết quả AI chỉ mang tính hỗ trợ tổng hợp, không thay thế quyết định chuyên môn cuối cùng của Người quản lý."
+        "Cam kết bảo mật & đạo đức AI (Mục X): Hệ thống chỉ sử dụng dữ liệu giả lập/ẩn danh, bắt buộc che PII "
+        "trước khi gửi sang Google Gemini API (hoặc chuyển sang Ollama nội bộ trong mạng LAN kín), lưu khóa API riêng "
+        "trong .env (không commit Git), ghi nhận đầy đủ tên model/phiên bản prompt và khẳng định kết quả AI chỉ mang "
+        "tính hỗ trợ tổng hợp, không thay thế quyết định chuyên môn cuối cùng của Người quản lý."
     )
 
     doc.add_paragraph("\n")

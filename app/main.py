@@ -40,7 +40,8 @@ app = FastAPI(
     title=settings.app_name,
     description=(
         "Công cụ theo dõi tiến độ dự án xây dựng, động cơ chẩn đoán theo quy tắc xác định "
-        "(DQ01–DQ08, R01–R10) và tóm tắt AI nội bộ qua Ollama có đối chiếu dữ liệu nguồn & phê duyệt."
+        "(DQ01–DQ08, R01–R10) và tóm tắt AI qua Google Gemini API (kèm tùy chọn Ollama / Offline) "
+        "có ẩn danh PII, đối chiếu dữ liệu nguồn & phê duyệt quản lý."
     ),
     version="1.0.0",
     lifespan=lifespan,
@@ -64,7 +65,7 @@ def serve_dashboard_index() -> FileResponse:
 
 @app.get("/api/health", response_model=HealthOut, tags=["Hệ thống"])
 def health_check(db: Session = Depends(get_db)) -> HealthOut:
-    """Kiểm tra sức khỏe CSDL và trạng thái kết nối Ollama."""
+    """Kiểm tra sức khỏe CSDL và trạng thái cấu hình AI (Gemini / Ollama)."""
     db_ok = True
     try:
         db.execute(text("SELECT 1"))
@@ -77,9 +78,13 @@ def health_check(db: Session = Depends(get_db)) -> HealthOut:
         database_dialect=engine.dialect.name,
         database_ready=db_ok,
         ai_provider=settings.ai_provider,
+        gemini_configured=bool(settings.gemini_api_key),
+        gemini_model=settings.gemini_model,
         ollama_base_url=settings.ollama_base_url,
         ollama_model=settings.ollama_model,
-        ollama_reachable=check_ollama_reachable(),
+        ollama_reachable=(
+            check_ollama_reachable() if settings.ai_provider == "ollama" else False
+        ),
         offline_fallback_enabled=settings.ai_offline_fallback,
         default_as_of_date=settings.default_as_of_date,
     )

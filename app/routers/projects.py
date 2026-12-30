@@ -627,6 +627,11 @@ def list_task_progress_logs(task_id: int, db: Session = Depends(get_db)) -> list
 
 
 @router.get(
+    "/system/history",
+    response_model=list[AuditLogOut],
+    include_in_schema=False,
+)
+@router.get(
     "/audit-logs",
     response_model=list[AuditLogOut],
     summary="Truy vết lịch sử thao tác, nguồn dữ liệu import, chẩn đoán và phê duyệt",

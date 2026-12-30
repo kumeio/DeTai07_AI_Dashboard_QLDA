@@ -88,7 +88,7 @@ def test_phase1_api_endpoints() -> None:
         assert r_health.status_code == 200
         body = r_health.json()
         assert body["database_ready"] is True
-        assert body["ai_provider"] == "ollama"
+        assert body["ai_provider"] in {"gemini", "ollama"}
         assert body["offline_fallback_enabled"] is True
 
         r_users = client.get("/api/users")

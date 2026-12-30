@@ -97,6 +97,6 @@ const API = (() => {
       });
     },
 
-    getAuditLogs: (limit = 40) => request(`/api/audit-logs?limit=${limit}`),
+    getAuditLogs: (limit = 40) => request(`/api/system/history?limit=${limit}`),
   };
 })();

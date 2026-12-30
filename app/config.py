@@ -64,13 +64,25 @@ class Settings:
         os.getenv("DATABASE_URL", "sqlite:///./data/qlda_detai07.db")
     )
 
-    # Cấu hình AI nội bộ (Ollama) & chế độ dự phòng Offline
-    ai_provider: str = os.getenv("AI_PROVIDER", "ollama").strip().lower()
+    # Cấu hình AI mặc định: Google Gemini API (hỗ trợ tùy chọn Ollama & Offline Fallback)
+    ai_provider: str = os.getenv("AI_PROVIDER", "gemini").strip().lower()
+    gemini_api_key: str = os.getenv("GEMINI_API_KEY", "").strip()
+    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash").strip()
+    gemini_fallback_model: str = os.getenv(
+        "GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite"
+    ).strip()
+    gemini_api_base_url: str = os.getenv(
+        "GEMINI_API_BASE_URL", "https://generativelanguage.googleapis.com/v1beta"
+    ).rstrip("/")
+    gemini_timeout_seconds: float = float(os.getenv("GEMINI_TIMEOUT_SECONDS", "45"))
+
+    # Tùy chọn AI nội bộ (Ollama)
     ollama_base_url: str = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
     ollama_model: str = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
     ollama_timeout_seconds: float = float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "45"))
+
     ai_offline_fallback: bool = _get_bool("AI_OFFLINE_FALLBACK", True)
-    ai_prompt_version: str = os.getenv("AI_PROMPT_VERSION", "v1.0.0")
+    ai_prompt_version: str = os.getenv("AI_PROMPT_VERSION", "v1.1.0")
 
     default_as_of_date: date = date.fromisoformat(
         os.getenv("DEFAULT_AS_OF_DATE", "2026-04-20")
