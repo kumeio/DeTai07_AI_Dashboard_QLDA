@@ -116,6 +116,33 @@
       <div class="panel">
         <div class="panel-header">
           <div>
+            <h2 class="panel-title">Phân loại Công việc (Đúng hạn / Trễ hạn / Chưa cập nhật) &amp; Mốc Hoàn thành Sắp đến (14 ngày)</h2>
+            <p class="panel-desc">Thống kê nhanh theo mốc ngày báo cáo đang chọn và liệt kê các công việc cần theo dõi sát hạn hoàn thành trong 14 ngày tới.</p>
+          </div>
+        </div>
+        <div id="task-breakdown-strip" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;"></div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Mã CV</th>
+                <th>Tên công việc</th>
+                <th>Hạng mục</th>
+                <th>Người phụ trách</th>
+                <th>Hạn KH</th>
+                <th>Còn lại</th>
+                <th>TT% / KH%</th>
+                <th>Cảnh báo</th>
+              </tr>
+            </thead>
+            <tbody id="upcoming-milestones-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div>
             <h2 class="panel-title">Phân tải Công việc theo Nhân sự / Đội thi công</h2>
             <p class="panel-desc">Tự động gắn nhãn cảnh báo quá tải (R08) khi một đầu mối gánh từ 3 công việc chậm/bị chặn đồng thời.</p>
           </div>
@@ -204,7 +231,7 @@
         <div class="panel-header">
           <div>
             <h2 class="panel-title">Tóm tắt Điều hành bằng Google Gemini AI &amp; Phê duyệt Quản lý</h2>
-            <p class="panel-desc">Dữ liệu tự động ẩn danh PII trước khi gửi AI, hậu kiểm chống ảo giác và bắt buộc Người quản lý xác nhận trước khi ban hành chính thức.</p>
+            <p class="panel-desc">Dữ liệu tự động ẩn danh PII trước khi gửi AI, hậu kiểm chống ảo giác và bắt buộc Người quản lý xác nhận trước khi ban hành chính thức. <strong>Lưu ý (Mục 7):</strong> Không dùng AI làm căn cứ duy nhất đánh giá nhà thầu, nhân sự hoặc nghiệm thu. Tiến độ phải được người phụ trách xác nhận.</p>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <select id="ai-mode-select" style="padding:7px 10px;border:1px solid var(--border-strong);border-radius:6px;font-size:13px;">

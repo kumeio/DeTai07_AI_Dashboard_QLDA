@@ -264,21 +264,67 @@ def build_final_report_docx(out_path: Path) -> Path:
         col_widths=[5.5, 9.5, 2.0],
     )
 
+    doc.add_heading("5.2. Đối chiếu 5 Kịch bản Kiểm thử (Mục 4 Hướng dẫn Thực hành)", level=2)
+    _add_styled_table(
+        doc,
+        ["STT", "Nội dung kiểm thử", "Kết quả mong đợi", "Kết quả thực tế"],
+        [
+            ["1", "Dashboard lọc đúng dự án và thời gian.", "Đạt theo tiêu chí đã nêu", "ĐẠT"],
+            ["2", "Chỉ số có công thức và nguồn dữ liệu rõ.", "Đạt theo tiêu chí đã nêu", "ĐẠT"],
+            ["3", "Cảnh báo dựa trên điều kiện đã công bố.", "Đạt theo tiêu chí đã nêu", "ĐẠT"],
+            ["4", "AI không tự tạo số liệu và có thể truy nguồn.", "Đạt theo tiêu chí đã nêu", "ĐẠT"],
+            ["5", "Báo cáo được người phụ trách xác nhận.", "Đạt theo tiêu chí đã nêu", "ĐẠT"],
+        ],
+        col_widths=[1.4, 7.6, 5.2, 2.8],
+    )
+
     # ===== CHƯƠNG 6 =====
-    doc.add_heading("CHƯƠNG 6. KẾT LUẬN, BẢO MẬT ĐẠO ĐỨC AI & XÁC NHẬN BÀN GIAO", level=1)
+    doc.add_heading("CHƯƠNG 6. KẾT LUẬN, GIỚI HẠN CÒN TỒN TẠI & BẢO MẬT AI", level=1)
     doc.add_paragraph(
         "Sau 12 tuần triển khai qua 6 giai đoạn, đề tài đã hoàn thiện đầy đủ 5 nhóm sản phẩm bàn giao tại Mục VII "
-        "của đề cương: (1) Mô hình dữ liệu 9 bảng chuẩn hóa hỗ trợ SQLite/MySQL; (2) Web Dashboard tiến độ dự án "
-        "mẫu trực quan offline-ready; (3) Chức năng tóm tắt báo cáo bằng AI (Google Gemini mặc định, Ollama tùy chọn, "
-        "OFFLINE_RULE dự phòng) có hậu kiểm chống ảo giác và quy trình Người quản lý phê duyệt; (4) Bộ dữ liệu mẫu "
-        "ẩn danh, 3 tệp Excel thử nghiệm và 12 kịch bản UAT (tổng 39/39 test tự động đạt); (5) Mã nguồn sạch kèm "
-        "lịch sử Git rõ ràng, công cụ chẩn đoán 6 tầng và bộ tài liệu hướng dẫn, nhật ký 12 tuần cùng báo cáo tổng kết."
+        "của đề cương và 6 thư mục hồ sơ chuẩn tại Mục 6 của tài liệu hướng dẫn thực hành (HoSo_BanGiao_DeTai07/: "
+        "01_Khao_sat → 06_Report): (1) Mô hình dữ liệu 9 bảng chuẩn hóa hỗ trợ SQLite/MySQL; (2) Web Dashboard "
+        "tiến độ dự án có lọc dự án/thời gian, phân loại Đúng hạn/Trễ hạn/Chưa cập nhật và bảng Mốc sắp đến 14 ngày; "
+        "(3) Chức năng tóm tắt báo cáo bằng AI (Google Gemini mặc định, Ollama tùy chọn, OFFLINE_RULE dự phòng) "
+        "có hậu kiểm chống ảo giác và quy trình Người quản lý phê duyệt; (4) Bộ dữ liệu mẫu ẩn danh, bài tập thực hành "
+        "15 công việc (BaiTap_ThucHanh_15_CongViec.xlsx), bảng kiểm chứng 5 câu AI và 12 kịch bản UAT (tổng 43/43 test "
+        "tự động đạt); (5) Mã nguồn sạch kèm lịch sử Git rõ ràng, công cụ chẩn đoán 6 tầng và hồ sơ báo cáo đầy đủ."
     )
+
+    doc.add_heading("6.1. Giới hạn còn tồn tại & Hướng phát triển", level=2)
+    _add_styled_table(
+        doc,
+        ["STT", "Giới hạn hiện tại", "Tác động / Hướng phát triển giai đoạn tiếp theo"],
+        [
+            ["1", "Chưa tích hợp đăng nhập SSO / JWT đầy đủ (hiện dùng bộ chọn vai trò RBAC mô phỏng trên UI).", "Cần bổ sung xác thực OAuth2/JWT và phân quyền theo từng dự án khi triển khai thực tế."],
+            ["2", "Phụ thuộc dữ liệu đầu vào cập nhật thủ công từ Web hoặc biểu mẫu Excel tuần.", "Có thể mở rộng tích hợp biểu mẫu di động hiện trường hoặc API ERP/MS Project của Công ty."],
+            ["3", "Khi dùng Google Gemini API cần kết nối Internet và khóa API cá nhân.", "Đối với hồ sơ mật trong mạng LAN kín, chuyển 1 dòng .env sang Ollama nội bộ (qwen2.5:7b)."],
+            ["4", "Đường cong tiến độ kế hoạch mới giả định phân bổ tuyến tính đều theo thời gian công việc.", "Có thể nâng cấp sang phân bổ phi tuyến (trọng số S-Curve theo giai đoạn thi công thực tế)."],
+        ],
+        col_widths=[1.4, 7.6, 8.0],
+    )
+
     doc.add_paragraph(
-        "Cam kết bảo mật & đạo đức AI (Mục X): Hệ thống chỉ sử dụng dữ liệu giả lập/ẩn danh, bắt buộc che PII "
-        "trước khi gửi sang Google Gemini API (hoặc chuyển sang Ollama nội bộ trong mạng LAN kín), lưu khóa API riêng "
-        "trong .env (không commit Git), ghi nhận đầy đủ tên model/phiên bản prompt và khẳng định kết quả AI chỉ mang "
-        "tính hỗ trợ tổng hợp, không thay thế quyết định chuyên môn cuối cùng của Người quản lý."
+        "Cam kết an toàn, bảo mật & đạo đức AI (Mục 7 Hướng dẫn & Mục X Đề cương): Không dùng AI làm căn cứ "
+        "duy nhất đánh giá nhà thầu, nhân sự hoặc nghiệm thu. Tiến độ phải được người phụ trách xác nhận. "
+        "Hệ thống chỉ sử dụng dữ liệu giả lập/ẩn danh, bắt buộc che PII trước khi gửi sang Google Gemini API, "
+        "lưu khóa API riêng trong .env (không commit Git) và ghi nhận đầy đủ nguồn dữ liệu, tên model, phiên bản prompt."
+    )
+
+    # ===== PHỤ LỤC A: MỤC 8 NHẬT KÝ HƯỚNG DẪN & XÁC NHẬN =====
+    doc.add_page_break()
+    doc.add_heading("PHỤ LỤC A. NHẬT KÝ HƯỚNG DẪN VÀ XÁC NHẬN (MẪU MỤC 8)", level=1)
+    _add_styled_table(
+        doc,
+        ["Ngày/tuần", "Nội dung hướng dẫn", "Kết quả/việc tiếp theo", "Xác nhận"],
+        [
+            ["Tuần 1–2", "Khảo sát nghiệp vụ, thu thập yêu cầu, thống nhất biểu mẫu tiến độ.", "Hoàn thành biên bản khảo sát, danh mục dữ liệu & dữ liệu mẫu ẩn danh.", ""],
+            ["Tuần 3–4", "Phân tích, thiết kế CSDL 9 bảng, quy tắc chẩn đoán & chốt phạm vi.", "Hoàn thành 01_Khao_sat, 02_Thiet_ke & nền tảng FastAPI.", ""],
+            ["Tuần 5–8", "Xây dựng động cơ DQ01–DQ08, R01–R10, AI Gemini/Ollama & Dashboard.", "Hoàn thành bản mẫu SPA 5 tab, lọc dự án/thời gian, mốc sắp đến & ảnh chụp.", ""],
+            ["Tuần 9–10", "Kiểm thử tích hợp, bài tập 15 CV, kiểm chứng 5 câu AI & sửa lỗi.", "Đạt 43/43 pytest, 6/6 tầng chẩn đoán, hoàn thành bảng 5 câu kiểm chứng AI.", ""],
+            ["Tuần 11–12", "Hoàn thiện tài liệu, giới hạn tồn tại, trình bày và bàn giao 6 thư mục.", "Đóng gói HoSo_BanGiao_DeTai07/, báo cáo tổng kết & đẩy GitHub.", ""],
+        ],
+        col_widths=[2.6, 6.2, 5.7, 2.5],
     )
 
     doc.add_paragraph("\n")

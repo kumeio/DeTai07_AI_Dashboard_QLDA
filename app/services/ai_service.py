@@ -24,8 +24,8 @@ from app.services.data_quality import redact_payload
 
 DISCLAIMER_MD = (
     "> *Lưu ý tuân thủ: Nội dung tổng hợp có sự hỗ trợ của công cụ AI dựa trên dữ liệu chẩn đoán "
-    "xác định; không thay thế kết luận chuyên môn cuối cùng khi chưa có xác nhận phê duyệt của "
-    "Người quản lý.*"
+    "xác định; không dùng AI làm căn cứ duy nhất đánh giá nhà thầu, nhân sự hoặc nghiệm thu và "
+    "không thay thế kết luận chuyên môn cuối cùng khi chưa có xác nhận phê duyệt của Người quản lý.*"
 )
 
 OFFLINE_MODEL_NAME = "deterministic-narrative-v1"
@@ -38,7 +38,7 @@ QUY TẮC BẮT BUỘC (NẾU VI PHẠM HỆ THỐNG SẼ ĐÁNH DẤU ẢO GIÁ
    "Tiến độ kế hoạch dự án: **<planned_pct>%** | Tiến độ thực tế dự án: **<actual_pct>%** | Độ lệch (SV): **<schedule_variance_pct>%** | SPI dự án: **<spi>** | Điểm sức khỏe: **<health_score>/100** | Tổng số cảnh báo: **<total_alerts>**"
 4. Khi nhắc đến tiến độ % thực tế của một công việc hoặc SPI của bất kỳ hạng mục/công việc nào, PHẢI giữ chính xác giá trị trong JSON (không tự ước lượng hoặc làm tròn lệch).
 5. Cuối `summary_md` phải kèm nguyên văn lưu ý tuân thủ:
-   "> *Lưu ý tuân thủ: Nội dung tổng hợp có sự hỗ trợ của công cụ AI dựa trên dữ liệu chẩn đoán xác định; không thay thế kết luận chuyên môn cuối cùng khi chưa có xác nhận phê duyệt của Người quản lý.*"
+   "> *Lưu ý tuân thủ: Nội dung tổng hợp có sự hỗ trợ của công cụ AI dựa trên dữ liệu chẩn đoán xác định; không dùng AI làm căn cứ duy nhất đánh giá nhà thầu, nhân sự hoặc nghiệm thu và không thay thế kết luận chuyên môn cuối cùng khi chưa có xác nhận phê duyệt của Người quản lý.*"
 6. Trả về DUY NHẤT một đối tượng JSON hợp lệ có đúng 3 khóa:
    - "summary_md": chuỗi Markdown tiếng Việt súc tích, chuyên nghiệp (3 mục: Chỉ số tổng quan, Vấn đề trọng tâm, Tiến độ hạng mục).
    - "attention_points": danh sách object (tối đa 6 mục) gồm {priority, title, detail, action, entity_code, rule_code}.

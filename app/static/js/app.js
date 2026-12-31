@@ -200,6 +200,47 @@
     Charts.renderSCurveChart(el("scurve-canvas"), el("scurve-tooltip"), d.s_curve, d.as_of_date);
     Charts.renderWorkItemBars(el("wi-bars-container"), d.work_items);
 
+    const strip = el("task-breakdown-strip");
+    const bd = d.task_status_breakdown;
+    if (strip && bd) {
+      strip.innerHTML = `
+        <span class="badge badge-good" style="font-size:12.5px;padding:6px 10px;">Đúng hạn: <strong>${bd.on_track_count}/${bd.total_tasks}</strong></span>
+        <span class="badge badge-crit" style="font-size:12.5px;padding:6px 10px;">Trễ hạn / Rủi ro: <strong>${bd.delayed_count}</strong></span>
+        <span class="badge badge-warn" style="font-size:12.5px;padding:6px 10px;">Chưa cập nhật (R05): <strong>${bd.stale_unupdated_count}</strong></span>
+        <span class="badge badge-info" style="font-size:12.5px;padding:6px 10px;">Mốc sắp đến (≤ 14 ngày): <strong>${bd.upcoming_milestones_count}</strong></span>
+        <span class="badge badge-neutral" style="font-size:12.5px;padding:6px 10px;">Hoàn thành: <strong>${bd.completed_count}</strong> · Chưa bắt đầu: <strong>${bd.not_started_count}</strong></span>
+      `;
+    }
+
+    const msBody = el("upcoming-milestones-tbody");
+    if (msBody) {
+      const milestones = d.upcoming_milestones || [];
+      if (!milestones.length) {
+        msBody.innerHTML = `<tr><td colspan="8" class="empty-state">Không có công việc nào đến hạn trong 14 ngày tới kể từ mốc ${esc(d.as_of_date)}.</td></tr>`;
+      } else {
+        msBody.innerHTML = milestones
+          .map((m) => {
+            const rulesHtml = (m.triggered_rules || []).length
+              ? m.triggered_rules.map((r) => `<span class="badge badge-warn" style="margin-right:3px;">${esc(r)}</span>`).join("")
+              : `<span class="badge badge-good">Ổn định</span>`;
+            const daysCls = m.days_remaining <= 5 ? "tone-crit" : m.days_remaining <= 10 ? "tone-warn" : "";
+            return `
+              <tr>
+                <td style="white-space:nowrap;"><strong>${esc(m.code)}</strong></td>
+                <td>${esc(m.name)}</td>
+                <td style="white-space:nowrap;">${esc(m.work_item_code)}</td>
+                <td>${esc(m.assignee_name)}</td>
+                <td class="tabular" style="white-space:nowrap;">${esc(m.planned_end)}</td>
+                <td class="tabular ${daysCls}" style="white-space:nowrap;"><strong>${m.days_remaining} ngày</strong></td>
+                <td class="tabular" style="white-space:nowrap;">${m.actual_pct.toFixed(1)}% / ${m.planned_pct.toFixed(1)}%</td>
+                <td style="white-space:nowrap;">${rulesHtml}</td>
+              </tr>
+            `;
+          })
+          .join("");
+      }
+    }
+
     const wlBody = el("workload-tbody");
     if (!wlBody) return;
     if (!d.assignee_workload.length) {

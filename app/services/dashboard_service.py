@@ -327,6 +327,48 @@ def build_project_dashboard(
             }
         )
 
+    # Phân loại trạng thái công việc (Đúng hạn / Trễ hạn / Chưa cập nhật R05) & Mốc sắp đến (14 ngày)
+    completed_count = sum(
+        1 for tm in ev.task_metrics if tm.actual_pct >= 100.0 or tm.status == "COMPLETED"
+    )
+    delayed_count = sum(
+        1
+        for tm in ev.task_metrics
+        if not (tm.actual_pct >= 100.0 or tm.status == "COMPLETED")
+        and (tm.is_overdue or tm.status == "BLOCKED" or bool(set(tm.triggered_rules) & RISK_RULES))
+    )
+    on_track_count = len(ev.task_metrics) - delayed_count
+    stale_unupdated_count = sum(1 for tm in ev.task_metrics if "R05" in tm.triggered_rules)
+    not_started_count = sum(1 for tm in ev.task_metrics if tm.status == "NOT_STARTED")
+
+    upcoming_milestones = [
+        {
+            "task_id": tm.task_id,
+            "code": tm.code,
+            "name": tm.name,
+            "work_item_code": tm.work_item_code,
+            "assignee_name": tm.assignee_name,
+            "planned_end": date.fromisoformat(tm.planned_end),
+            "days_remaining": tm.days_to_deadline,
+            "planned_pct": tm.planned_pct,
+            "actual_pct": tm.actual_pct,
+            "status": tm.status,
+            "triggered_rules": tm.triggered_rules,
+        }
+        for tm in sorted(ev.task_metrics, key=lambda x: (x.days_to_deadline, x.code))
+        if tm.actual_pct < 100.0 and tm.status != "COMPLETED" and 0 <= tm.days_to_deadline <= 14
+    ]
+
+    task_status_breakdown = {
+        "total_tasks": len(ev.task_metrics),
+        "on_track_count": on_track_count,
+        "delayed_count": delayed_count,
+        "stale_unupdated_count": stale_unupdated_count,
+        "completed_count": completed_count,
+        "not_started_count": not_started_count,
+        "upcoming_milestones_count": len(upcoming_milestones),
+    }
+
     # Báo cáo AI mới nhất của dự án (nếu có)
     latest_ai = (
         db.query(AIReport)
@@ -368,4 +410,6 @@ def build_project_dashboard(
         "gantt_tasks": gantt_tasks,
         "assignee_workload": workload_out,
         "alerts": alerts_out,
+        "task_status_breakdown": task_status_breakdown,
+        "upcoming_milestones": upcoming_milestones,
     }

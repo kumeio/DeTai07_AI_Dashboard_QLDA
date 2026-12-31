@@ -496,6 +496,30 @@ class DashboardAlertItemOut(BaseModel):
     ack_note: str | None = None
 
 
+class TaskStatusBreakdownOut(BaseModel):
+    total_tasks: int
+    on_track_count: int
+    delayed_count: int
+    stale_unupdated_count: int
+    completed_count: int
+    not_started_count: int
+    upcoming_milestones_count: int
+
+
+class UpcomingMilestoneOut(BaseModel):
+    task_id: int
+    code: str
+    name: str
+    work_item_code: str
+    assignee_name: str
+    planned_end: date
+    days_remaining: int
+    planned_pct: float
+    actual_pct: float
+    status: str
+    triggered_rules: list[str] = []
+
+
 class ProjectDashboardOut(BaseModel):
     project_id: int
     project_code: str
@@ -526,6 +550,8 @@ class ProjectDashboardOut(BaseModel):
     gantt_tasks: list[GanttTaskOut] = []
     assignee_workload: list[AssigneeWorkloadOut] = []
     alerts: list[DashboardAlertItemOut] = []
+    task_status_breakdown: TaskStatusBreakdownOut
+    upcoming_milestones: list[UpcomingMilestoneOut] = []
 
 
 
